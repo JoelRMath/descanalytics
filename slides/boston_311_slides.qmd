@@ -1,0 +1,24 @@
+---
+title: "Extracting Insights from a Service Request Database"
+subtitle: "What 283,000 Boston 311 Tickets Show for Property Maintenance"
+author: "Joël R. Pradines, Ph.D."
+format:
+  revealjs:
+    theme: [default, custom.scss]
+    slide-number: true
+    embed-resources: true
+    transition: fade
+    footer: "Operations Research Prototypes · Service Request Analytics"
+---
+
+## Getting More Out of Service Request Data
+
+::: {.findings-list}
+- **Adding to Standard Metrics:** Averages and on-time rates give a useful daily pulse—deeper analysis adds visibility into backlog waves, workflow friction, and crew capacity.
+- **The Example Dataset (Boston 311, 2024):** We examine **242,033 closed** and **40,802 open** city requests as a public parallel to resident work orders spread across buildings, crews, and neighborhoods.
+- **How to Read This Deck:** Each finding shows a clear pattern in the city data and pairs it with potential practical applications for property management teams.
+:::
+
+::: {.callout-box}
+**Statistical expertise matters in this exercise:** Maintenance logs contain skewed timelines, seasonal swings, and clerical quirks—extracting reliable operational signals requires skill at problem solving in statistical analysis.
+:::
