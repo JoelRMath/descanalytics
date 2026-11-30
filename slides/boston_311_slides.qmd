@@ -5,20 +5,631 @@ author: "Joël R. Pradines, Ph.D."
 format:
   revealjs:
     theme: [default, custom.scss]
+    width: 1280
+    height: 720
+    controls: true
     slide-number: true
     embed-resources: true
     transition: fade
     footer: "Operations Research Prototypes · Service Request Analytics"
 ---
 
+```{r}
+#| label: setup
+#| include: false
+
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(stringr)
+library(scales)
+library(here)
+library(lubridate)
+library(tidyr)
+library(survival)
+library(broom)
+
+boston_open <- read_csv(here("data", "boston_open.csv"), show_col_types = FALSE) %>%
+  mutate(open_month = factor(open_month, levels = month.abb))
+
+# Shared clean theme sized for 1280x720 slides
+theme_slide <- function(base_size = 14) {
+  theme_minimal(base_size = base_size) +
+    theme(
+      plot.title = element_text(face = "bold", size = base_size * 1.15, color = "#041e49"),
+      plot.subtitle = element_text(size = base_size * 0.88, color = "#555555", margin = margin(b = 10)),
+      axis.title = element_text(face = "bold", size = base_size * 0.9, color = "#373a3c"),
+      axis.text = element_text(size = base_size * 0.85, color = "#373a3c"),
+      legend.position = "top",
+      legend.justification = "left",
+      legend.title = element_blank(),
+      legend.text = element_text(size = base_size * 0.9, face = "bold"),
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(),
+      plot.margin = margin(6, 10, 6, 6)
+    )
+}
+
+library(forcats)
+
+boston_clean <- read_csv(here("data", "boston_clean.csv"), show_col_types = FALSE)
+
+sla_delta_data <- boston_clean %>%
+  filter(!is.na(sla_target_dt), subject != "Animal Control") %>%
+  mutate(
+    sla_delta_days = as.numeric(difftime(closed_dt, sla_target_dt, units = "days")),
+    compliance_status = if_else(
+      sla_delta_days <= 0,
+      "Closed On Time or Early",
+      "Closed Past Deadline"
+    )
+  )
+
+ks_results <- readRDS(here("data", "ks_results.rds"))
+```
+
 ## Getting More Out of Service Request Data
 
 ::: {.findings-list}
 - **Adding to Standard Metrics:** Averages and on-time rates give a useful daily pulse—deeper analysis adds visibility into backlog waves, workflow friction, and crew capacity.
 - **The Example Dataset (Boston 311, 2024):** We examine **242,033 closed** and **40,802 open** city requests as a public parallel to resident work orders spread across buildings, crews, and neighborhoods.
-- **How to Read This Deck:** Each finding shows a clear pattern in the city data and pairs it with potential practical applications for property management teams.
+- **How to Read This Deck:** Each finding shows a statistical pattern in the city data and pairs it with potential practical applications for property management.
 :::
 
 ::: {.callout-box}
 **Statistical expertise matters in this exercise:** Maintenance logs contain skewed timelines, seasonal swings, and clerical quirks—extracting reliable operational signals requires skill at problem solving in statistical analysis.
 :::
+
+## Examining Open Requests in 2024
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-backlog-waves
+#| echo: false
+#| warning: false
+#| fig-width: 8
+#| fig-height: 5.2
+#| dpi: 200
+
+view_levels <- c("Daily Grouping (1-Day Bars)", "Weekly Grouping (7-Day Bars)")
+
+daily_bins <- boston_open %>%
+  mutate(bin_day = floor(days_open_at_yearend)) %>%
+  count(bin_day, name = "tickets") %>%
+  mutate(view = factor(view_levels[1], levels = view_levels))
+
+weekly_bins <- boston_open %>%
+  mutate(bin_day = floor(days_open_at_yearend / 7) * 7 + 3.5) %>%
+  count(bin_day, name = "tickets") %>%
+  mutate(view = factor(view_levels[2], levels = view_levels))
+
+ann_waves <- tibble(
+  view = factor(view_levels[1], levels = view_levels),
+  x = c(60, 170),
+  label = c(" ~60 days\n (Oct–Nov wave)", " ~170 days\n (Jun–Jul wave)")
+)
+
+ggplot() +
+  geom_col(data = daily_bins, aes(x = bin_day, y = tickets), width = 0.9, fill = "#94a3b8") +
+  geom_col(data = weekly_bins, aes(x = bin_day, y = tickets), width = 6.4, fill = "#2780e3", alpha = 0.85) +
+  geom_vline(xintercept = c(60, 170), linetype = "dashed", color = "#d73027", linewidth = 0.75) +
+  geom_text(
+    data = ann_waves,
+    aes(x = x, y = Inf, label = label),
+    hjust = 0, vjust = 1.25, color = "#b91c1c", fontface = "bold", size = 3.7, lineheight = 1.05
+  ) +
+  facet_wrap(~ view, ncol = 1, scales = "free_y") +
+  scale_x_continuous(breaks = seq(0, 360, by = 60), limits = c(0, 365)) +
+  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.14))) +
+  labs(
+    title = "Age Distribution of Open Requests at Year-End",
+    subtitle = "40,802 requests still open on Dec 31, 2024, viewed by day and by week.",
+    x = "Days Open as of Dec 31, 2024 (Newest on Left → Oldest on Right)",
+    y = "Open Requests"
+  ) +
+  theme_slide() +
+  theme(
+    strip.text = element_text(face = "bold", size = 12, color = "#041e49", hjust = 0),
+    panel.spacing = unit(0.9, "lines")
+  )
+```
+:::
+
+::: {.callout-side}
+**First Look:** Examining the age of the **40,802** requests still open at year-end suggests two distinct waves—around **60 days** and **170 days** old.
+
+**Checking the Pattern:** Both waves persist whether open requests are grouped by day or by week, indicating they are not simply an effect of how dates are bucketed.
+
+::: {.pm-note}
+**Statistical Confirmation:** Formal testing confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
+:::
+:::
+::::
+## Tracing the Two Waves to Major Disruptions
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-backlog-cause
+#| echo: false
+#| warning: false
+#| fig-width: 8
+#| fig-height: 5.2
+#| dpi: 200
+
+plot_open <- boston_open %>%
+  mutate(
+    dept_group = if_else(
+      str_detect(subject, "Transportation"),
+      "Transportation (Traffic Division)",
+      "All Other Departments"
+    ),
+    dept_group = factor(
+      dept_group,
+      levels = c("All Other Departments", "Transportation (Traffic Division)")
+    )
+  ) %>%
+  count(open_month, dept_group, name = "tickets")
+
+monthly_totals <- plot_open %>%
+  group_by(open_month) %>%
+  summarise(total = sum(tickets), .groups = "drop")
+
+jun_y <- monthly_totals$total[monthly_totals$open_month == "Jun"]
+oct_y <- monthly_totals$total[monthly_totals$open_month == "Oct"]
+max_y <- max(monthly_totals$total)
+label_y <- max_y + 700
+y_top   <- max_y + 1350
+
+ggplot(plot_open, aes(x = open_month, y = tickets, fill = dept_group)) +
+  geom_col(color = "white", linewidth = 0.35, width = 0.78) +
+  annotate(
+    "text", x = "Jun", y = label_y,
+    label = "Sumner Tunnel\nprep (June)",
+    color = "#b91c1c", fontface = "bold", size = 3.7, lineheight = 1.05
+  ) +
+  annotate(
+    "segment", x = "Jun", xend = "Jun",
+    y = label_y - 450, yend = jun_y + 120,
+    color = "#b91c1c", linewidth = 0.7,
+    arrow = arrow(length = unit(0.14, "cm"), type = "closed")
+  ) +
+  annotate(
+    "text", x = "Oct", y = label_y,
+    label = "Orange Line\nshutdown (Oct)",
+    color = "#b91c1c", fontface = "bold", size = 3.7, lineheight = 1.05
+  ) +
+  annotate(
+    "segment", x = "Oct", xend = "Oct",
+    y = label_y - 450, yend = oct_y + 120,
+    color = "#b91c1c", linewidth = 0.7,
+    arrow = arrow(length = unit(0.14, "cm"), type = "closed")
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Transportation (Traffic Division)" = "#d73027",
+      "All Other Departments" = "#cbd5e1"
+    )
+  ) +
+  scale_y_continuous(labels = comma, limits = c(0, y_top), expand = expansion(mult = c(0, 0))) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  labs(
+    title = "Year-End Open Requests by Month Opened",
+    subtitle = "Other departments stay steady; both backlog waves isolate to Transportation.",
+    x = "Month Opened (2024)",
+    y = "Requests Still Open at Year-End"
+  ) +
+  theme_slide()
+```
+:::
+
+::: {.callout-side}
+**The Root Cause:** Neither wave is citywide. Both isolate to **Transportation**, matching two 2024 transit disruptions—Sumner Tunnel prep (**June**) and the Orange Line shutdown (**October**)—that pulled crews off routine requests.
+
+::: {.pm-note}
+**For Property Management:** Tracking open-ticket *age* by team—not just total open counts—can flag when a capital project, weather event, or turnover rush quietly stalls routine resident repairs.
+:::
+:::
+::::
+
+## Examining Closed Request Times Against Target Timelines
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-sla-delta
+#| echo: false
+#| warning: false
+#| fig-width: 8
+#| fig-height: 5.2
+#| dpi: 200
+
+ggplot(sla_delta_data, aes(x = sla_delta_days, fill = compliance_status)) +
+  geom_histogram(binwidth = 1, boundary = 0, color = "white", linewidth = 0.25, alpha = 0.9) +
+  geom_vline(xintercept = 0, color = "#041e49", linetype = "dashed", linewidth = 0.9) +
+  annotate(
+    "text", x = 1.2, y = Inf,
+    label = "Target deadline (Day 0)",
+    hjust = 0, vjust = 1.5, color = "#041e49", fontface = "bold", size = 3.8
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Closed On Time or Early" = "#2780e3",
+      "Closed Past Deadline" = "#d73027"
+    )
+  ) +
+  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.08))) +
+  coord_cartesian(xlim = c(-30, 30)) +
+  labs(
+    title = "Actual Closure Timing Relative to Target Deadline",
+    subtitle = "Shown within ±30 days of the target; overdue requests form a long right tail.",
+    x = "Days Early (Negative) vs. Days Past Deadline (Positive)",
+    y = "Closed Requests"
+  ) +
+  theme_slide()
+```
+:::
+
+::: {.callout-side}
+**What Is an SLA?** A *Service Level Agreement* is the target window for finishing a request. Comparing actual closure dates to that target shows how many days early (blue) or late (red) each job finishes.
+
+**Lopsided Timelines:** Most closed requests wrap up right before their deadline, while a smaller share stretches well past it.
+
+::: {.pm-note}
+::: {.pm-note}
+**Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use specialized statistics—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
+:::
+:::
+:::
+::::
+
+## What Shapes On-Time Performance?
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-ks-ranking
+#| echo: false
+#| warning: false
+#| fig-width: 8
+#| fig-height: 5.4
+#| dpi: 200
+
+plot_ks <- ks_results %>%
+  mutate(
+    macro_group = if_else(
+      Factor %in% c("subject", "reason", "type", "queue", "department", "source"),
+      "Work Type & Team Routing",
+      "Geographic Boundaries"
+    ),
+    clean_factor = case_match(
+      Factor,
+      "type" ~ "Request Type",
+      "queue" ~ "Assigned Queue",
+      "reason" ~ "Service Category",
+      "subject" ~ "Department Group",
+      "department" ~ "Department",
+      "source" ~ "Intake Channel",
+      "precinct" ~ "Precinct",
+      "ward" ~ "Ward",
+      "location_zipcode" ~ "ZIP Code",
+      "neighborhood" ~ "Neighborhood",
+      "neighborhood_services_district" ~ "Neighborhood District",
+      "pwd_district" ~ "Public Works District",
+      "police_district" ~ "Police District",
+      "city_council_district" ~ "City Council District",
+      "fire_district" ~ "Fire District",
+      .default = str_to_title(str_replace_all(Factor, "_", " "))
+    ),
+    clean_factor = fct_reorder(clean_factor, Weighted_KS_Score)
+  )
+
+ggplot(plot_ks, aes(x = Weighted_KS_Score, y = clean_factor, color = macro_group)) +
+  geom_segment(
+    aes(x = 0, xend = Weighted_KS_Score, y = clean_factor, yend = clean_factor),
+    linewidth = 1.2
+  ) +
+  geom_point(size = 4.2) +
+  scale_color_manual(
+    values = c(
+      "Work Type & Team Routing" = "#d73027",
+      "Geographic Boundaries" = "#2780e3"
+    )
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.06))) +
+  labs(
+    title = "Factors Most Strongly Linked to Deadline Shifts",
+    subtitle = "Specialized statistical ranking across every tracked request attribute.",
+    x = "Strength of Link to On-Time Shifts (Higher = Stronger Driver)",
+    y = NULL
+  ) +
+  theme_slide(base_size = 13) +
+  theme(
+    panel.grid.major.x = element_line(color = "#e5e7eb", linewidth = 0.4),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(face = "bold", size = 11)
+  )
+```
+:::
+
+::: {.callout-side}
+**Finding:** Comparing every tracked attribute reveals a clear divide—*what the work is and which team handles it* (red) outweighs broad map labels like ZIP codes or wards (blue).
+
+**One Nuance:** Large map boundaries can still average away street-level travel friction, which we examine with finer spatial mapping later.
+
+::: {.pm-note}
+**For Property Management:** When turnaround times slip, reviewing not only buildings or districts, but also specific repair categories, crew routing, and vendor handoffs helps pinpoint where delays originate.
+:::
+:::
+::::
+
+## Examining Seasonal Demand Across Departments
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-seasonal-dept
+#| echo: false
+#| warning: false
+#| fig-width: 8.2
+#| fig-height: 5.4
+#| dpi: 200
+
+dept_labels <- c(
+  "PWDx" = "Public Works",
+  "ISD"  = "Inspectional Services",
+  "PARK" = "Parks & Recreation",
+  "BTDT" = "Transportation",
+  "INFO" = "Mayor's Hotline",
+  "PROP" = "Property Mgmt"
+)
+
+dept_summary <- sla_delta_data %>%
+  filter(department %in% names(dept_labels)) %>%
+  mutate(
+    created_month = month(open_dt, label = TRUE, abbr = TRUE),
+    dept_name = factor(dept_labels[department], levels = unname(dept_labels))
+  ) %>%
+  group_by(dept_name, created_month) %>%
+  summarise(
+    Total_Demand = n(),
+    Overdue = sum(sla_delta_days > 0, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  pivot_longer(
+    cols = c(Total_Demand, Overdue),
+    names_to = "metric",
+    values_to = "volume"
+  ) %>%
+  mutate(
+    metric = factor(
+      metric,
+      levels = c("Total_Demand", "Overdue"),
+      labels = c("Total Requests (Demand)", "Closed Past Target (Overdue)")
+    )
+  )
+
+ggplot(dept_summary, aes(x = created_month, y = volume, group = metric, color = metric)) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 1.8) +
+  facet_wrap(~ dept_name, scales = "free_y", ncol = 3) +
+  scale_x_discrete(breaks = c("Jan", "Apr", "Jul", "Oct")) +
+  scale_y_continuous(labels = comma, limits = c(0, NA), expand = expansion(mult = c(0, 0.1))) +
+  scale_color_manual(
+    values = c(
+      "Total Requests (Demand)" = "#6baed6",
+      "Closed Past Target (Overdue)" = "#d73027"
+    )
+  ) +
+  labs(
+    title = "Monthly Request Volume vs. Overdue Closures",
+    subtitle = "Six highest-volume departments in 2024 (vertical scales vary by department).",
+    x = "Month Opened (2024)",
+    y = "Closed Requests"
+  ) +
+  theme_slide(base_size = 13) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11.5, color = "#041e49"),
+    panel.spacing = unit(0.8, "lines"),
+    axis.text.x = element_text(size = 10)
+  )
+```
+:::
+
+::: {.callout-side}
+**The View:** Comparing monthly volume (blue) and overdue closures (red) across six major departments reveals **two distinct dynamics**.
+
+**Public Works**, **Inspectional Services**, and **Parks** (top) keep overdue counts flat during surges, reflecting elastic capacity (such as seasonal staffing). **Transportation**, **Mayor's Hotline**, and **Property Mgmt** (bottom) see overdue work rise alongside demand under a more static workforce.
+
+::: {.pm-note}
+**For Property Management:** Because site crews are typically generalists, tracking this gap by **property** or **work category** (HVAC, snow, turnovers) highlights where seasonal vendors or cross-site support help most.
+:::
+:::
+::::
+
+## Examining Resolution Timelines Across Departments
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-resolution-curves
+#| echo: false
+#| warning: false
+#| fig-width: 8.2
+#| fig-height: 5.3
+#| dpi: 200
+
+dept_labels_5 <- c(
+  "PWDx" = "Public Works",
+  "BTDT" = "Transportation",
+  "ISD"  = "Inspectional Services",
+  "PARK" = "Parks & Recreation",
+  "INFO" = "Mayor's Hotline"
+)
+
+surv_df <- sla_delta_data %>%
+  filter(department %in% names(dept_labels_5)) %>%
+  mutate(
+    dept_name = factor(dept_labels_5[department], levels = unname(dept_labels_5)),
+    status = 1L
+  )
+
+fit_dept <- survfit(Surv(resolution_days, status) ~ dept_name, data = surv_df)
+
+# Evaluate from Day 1 to Day 50 to spread out early separation and retain Day 50 tails
+time_grid <- seq(0, 50, by = 0.5)
+s_fit <- summary(fit_dept, times = time_grid, extend = TRUE)
+
+plot_surv <- tibble(
+  days = s_fit$time,
+  pct_open = s_fit$surv,
+  dept_name = factor(
+    sub("^dept_name=", "", as.character(s_fit$strata)),
+    levels = unname(dept_labels_5)
+  )
+)
+
+ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
+  geom_step(linewidth = 1.15) +
+  scale_x_continuous(
+    breaks = c(0, 10, 20, 30, 40, 50),
+    limits = c(0, 50),
+    expand = expansion(mult = c(0.01, 0.02))
+  ) +
+  scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 1)) +
+  scale_color_manual(
+    values = c(
+      "Public Works"          = "#2780e3",
+      "Transportation"        = "#d73027",
+      "Inspectional Services" = "#f59e0b",
+      "Parks & Recreation"    = "#16a34a",
+      "Mayor's Hotline"       = "#7c3aed"
+    )
+  ) +
+  guides(color = guide_legend(nrow = 2)) +
+  labs(
+    title = "Share of Requests Still Open Over Time (Days 1–50)",
+    subtitle = "Closed requests across the five highest-volume departments in 2024.",
+    x = "Days Since Request Opened",
+    y = "Requests Still Unresolved"
+  ) +
+  theme_slide(base_size = 13)
+```
+:::
+
+::: {.callout-side}
+**The View:** Rather than relying on a single average turnaround time, we track the share of closed requests still unresolved from **Day 1 to Day 50** across the five largest departments.
+
+**Distinct Paces:** Starting at Day 1 separates fast 24-hour triage (**Public Works**) from slower workflows, while Day 50 highlights lingering multi-week tails (**Parks & Recreation**).
+
+::: {.pm-note}
+**For Property Management:** These curves can be built across any category—work type, building, or **site team**—helping spot where a team may be understaffed, stretched thin, or facing workflow bottlenecks.
+:::
+:::
+::::
+
+## Examining Multiple Factors Behind Resolution Speed
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-cox-drivers
+#| echo: false
+#| warning: false
+#| fig-width: 8.2
+#| fig-height: 5.3
+#| dpi: 200
+
+cox_df <- sla_delta_data %>%
+  filter(department %in% c("BTDT", "ISD", "INFO", "PARK", "PWDx")) %>%
+  mutate(
+    duration_days = resolution_days,
+    status_ind = 1L,
+    source_clean = if_else(is.na(source), "Unknown", as.character(source))
+  ) %>%
+  filter(duration_days > 0, !str_detect(source_clean, "Maximo"))
+
+ref_source_raw <- sort(unique(cox_df$source_clean))[1]
+ref_source_lbl <- if_else(
+  ref_source_raw == "Citizens Connect App",
+  "Resident Mobile App",
+  ref_source_raw
+)
+
+grp_dept   <- "Department (baseline: Transportation = 1.0×)"
+grp_source <- paste0("Reporting Method (baseline: ", ref_source_lbl, " = 1.0×)")
+
+cox_model <- coxph(Surv(duration_days, status_ind) ~ department + source_clean, data = cox_df)
+
+tidy_cox <- tidy(cox_model, exponentiate = TRUE, conf.int = TRUE) %>%
+  filter(term != "") %>%
+  mutate(
+    group = factor(
+      if_else(str_starts(term, "department"), grp_dept, grp_source),
+      levels = c(grp_dept, grp_source)
+    ),
+    raw_label = str_remove(term, "^(department|source_clean)"),
+    clean_label = case_match(
+      raw_label,
+      "PWDx"             ~ "Public Works",
+      "INFO"             ~ "Mayor's Hotline",
+      "ISD"              ~ "Inspectional Services",
+      "PARK"             ~ "Parks & Recreation",
+      "Self Service"     ~ "Web Self-Service",
+      "Constituent Call" ~ "Phone Call",
+      .default = raw_label
+    ),
+    direction = if_else(estimate >= 1, "Faster", "Slower"),
+    clean_label = fct_reorder(clean_label, estimate)
+  )
+
+ggplot(tidy_cox, aes(x = estimate, y = clean_label, color = direction)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#041e49", linewidth = 0.85) +
+  geom_errorbar(aes(xmin = conf.low, xmax = conf.high), width = 0.24, linewidth = 1.0) +
+  geom_point(size = 3.6) +
+  geom_text(
+    data = filter(tidy_cox, estimate >= 1),
+    aes(x = conf.high, label = sprintf("%.2f×", estimate)),
+    hjust = -0.22, size = 3.6, fontface = "bold", show.legend = FALSE
+  ) +
+  geom_text(
+    data = filter(tidy_cox, estimate < 1),
+    aes(x = conf.low, label = sprintf("%.2f×", estimate)),
+    hjust = 1.22, size = 3.6, fontface = "bold", show.legend = FALSE
+  ) +
+  facet_wrap(~ group, ncol = 1, scales = "free_y") +
+  scale_x_log10(
+    breaks = c(0.6, 0.75, 1, 1.5, 2),
+    labels = function(x) paste0(x, "×"),
+    expand = expansion(mult = c(0.14, 0.14))
+  ) +
+  scale_color_manual(values = c("Faster" = "#2780e3", "Slower" = "#d73027")) +
+  labs(
+    title = "Relative Resolution Speed Across Multiple Factors",
+    subtitle = "Right of 1.0× associates with faster closure; left of 1.0× with slower closure (95% CI).",
+    x = "← Slower Than Baseline      |      Faster Than Baseline →",
+    y = NULL
+  ) +
+  theme_slide(base_size = 13) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(face = "bold", size = 11.5, color = "#041e49", hjust = 0),
+    panel.grid.major.x = element_line(color = "#e5e7eb", linewidth = 0.4),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(face = "bold", size = 11),
+    panel.spacing = unit(1.0, "lines")
+  )
+```
+:::
+
+::: {.callout-side}
+**Extending the Analysis:** Building on the previous slide, statistical modeling evaluates multiple factors at once—both **department** and **reporting method**—against each group's `1.0×` baseline.
+
+**Key Associations:** **Public Works** closes nearly twice as fast as baseline (`~1.95×`), while **Parks & Recreation** (`~0.67×`) and non-app channels (**Phone Call**, **Web Self-Service**, `~0.8×`) associate with slower turnaround.
+
+::: {.pm-note}
+**For Property Management:** Evaluating several work-order factors together—such as site team, repair type, and intake channel—helps identify which operational attributes speed up or slow down resolution.
+:::
+:::
+::::

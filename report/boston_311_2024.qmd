@@ -666,6 +666,7 @@ ks_results <- map_dfr(factors_to_test, ~calc_weighted_ks(.x, sla_delta_data, glo
     Weighted_KS_Score = round(Weighted_KS_Score, 4),
     Median_P_Value = format(Median_P_Value, scientific = TRUE, digits = 3)
   )
+saveRDS(ks_results, here("data", "ks_results.rds"))
 ```
 
 Applying this non-parametric ranking to all organizational, task-based, and geographic features reveals a clear hierarchy of variance drivers displayed in @tbl-factor-ranking.
@@ -816,7 +817,7 @@ ggplot(plot_data_extremes, aes(x = sla_delta_days, y = queue, fill = Performance
   )
 ```
 
-As @fig-variance-extremes (image_c4874d.png) illustrates, the assigned routing queue closely corresponds to the overall lifecycle of a request.
+As @fig-variance-extremes illustrates, the assigned routing queue closely corresponds to the overall lifecycle of a request.
 
 **The early-closing queues (shown in blue)**, such as routine park maintenance and graffiti removal, consistently close well ahead of their target deadlines. 
 
@@ -1493,7 +1494,7 @@ ggplot(global_summary, aes(x = created_month, y = Volume, group = Metric, color 
 
 ### 2.6.2 Departmental Micro Trends
 
-Because aggregate citywide data might obscure localized bottlenecks, we break this seasonality down by the highest-volume departments (@fig-dept-stress). 
+Because aggregate citywide data might obscure localized bottlenecks, we break this seasonality down by the highest-volume departments (@fig-seasonal-trends-department). 
 
 Interestingly, the correlation between demand (blue) and system failure (red) varies significantly by department:
 
@@ -1572,7 +1573,7 @@ To remedy this, we use the EMI/PMI/NPMI pipeline presented in Section 2.5.2.1. R
 # ==============================================================================
 # Workflow Tracking: 
 # The interactive table and LLM outputs below are generated via:
-source("R/extract_seasonal_pmi.R")
+# source("R/extract_seasonal_pmi.R")
 # source("R/generalized_seasonal_pipeline.R")
 # ==============================================================================
 ```
@@ -1585,7 +1586,7 @@ The equation for PMI is:
 $$PMI(w, c) = \log_2 \left( \frac{P(w, c)}{P(w)P(c)} \right)$$
 If a word is exclusive to a single season, the joint probability $P(w, c)$ equals the word probability $P(w)$, yielding the PMI maximum of $-\log_2(P(c))$.
 
-Because PWDx ticket volume is higher during the summer months (@fig-dept-stress), $P(c)$ varies by season. To allow for direct cross-seasonal comparison, we divide the PMI scores by their respective maxima to calculate the Normalized PMI (NPMI):
+Because PWDx ticket volume is higher during the summer months (@fig-seasonal-trends-department), $P(c)$ varies by season. To allow for direct cross-seasonal comparison, we divide the PMI scores by their respective maxima to calculate the Normalized PMI (NPMI):
 $$NPMI(w, c) = \frac{PMI(w, c)}{-\log_2(P(c))}$$
 This normalization bounds the maximum score at 1.0 across all seasons. The resulting distribution of these positive NPMI scores is displayed in @fig-seasonal-pmi.
 Notice the far-right edge of the Winter facet in the resulting distribution (@fig-seasonal-pmi). The pronounced upward spike hitting this 1.0 maximum indicates a cluster of vocabulary that is exclusive to the winter months, providing an isolated operational signal.
