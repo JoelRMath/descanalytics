@@ -309,6 +309,42 @@ $link-color-hover: #0056b3;
   vertical-align: middle !important;
   line-height: 1.28;
 }
+
 .reveal .playbook-table tr:nth-child(even) td {
   background-color: #f9fafb;
+}
+
+.reveal .method-tip {
+  border-bottom: 1.5px dotted #2780e3;
+  cursor: help;
+  position: relative;
+}
+
+.reveal .method-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: 125%;
+  right: 0;
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
+  background-color: #fff3bf;
+  color: #185aab;
+  border: 1px solid #e5c878;
+  font-size: 0.85em;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 5px 10px;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(4, 30, 73, 0.12);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 100;
+}
+.reveal .method-tip:hover::after,
+.reveal .method-tip:focus::after {
+  opacity: 1;
+  visibility: visible;
 }

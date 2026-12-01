@@ -28,6 +28,11 @@ library(lubridate)
 library(tidyr)
 library(survival)
 library(broom)
+library(sf)
+library(tigris)
+library(spdep)
+
+options(tigris_use_cache = TRUE)
 
 boston_open <- read_csv(here("data", "boston_open.csv"), show_col_types = FALSE) %>%
   mutate(open_month = factor(open_month, levels = month.abb))
@@ -142,7 +147,7 @@ ggplot() +
 **Checking the Pattern:** Both waves persist whether open requests are grouped by day or by week, indicating they are not simply an effect of how dates are bucketed.
 
 ::: {.pm-note}
-**Statistical Confirmation:** Formal testing confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
+**Statistical Confirmation:** [Formal testing]{.method-tip data-tip="Hartigan's dip test" tabindex="0"} confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
 :::
 :::
 ::::
@@ -278,7 +283,7 @@ ggplot(sla_delta_data, aes(x = sla_delta_days, fill = compliance_status)) +
 
 ::: {.pm-note}
 ::: {.pm-note}
-**Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use specialized statistics—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
+**Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use [specialized statistics]{.method-tip data-tip="Volume-weighted Kolmogorov-Smirnov distances" tabindex="0"}—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
 :::
 :::
 :::
@@ -519,7 +524,7 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
 :::
 
 ::: {.callout-side}
-**The View:** Rather than relying on a single average turnaround time, we track the share of closed requests still unresolved from **Day 1 to Day 50** across the five largest departments.
+**The View:** Rather than relying on a single average turnaround time, we track the [proportion of requests still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis" tabindex="0"} from **Day 0 to Day 50** across the five largest departments.
 
 **Distinct Paces:** Starting at Day 1 separates fast 24-hour triage (**Public Works**) from slower workflows, while Day 50 highlights lingering multi-week tails (**Parks & Recreation**).
 
@@ -624,12 +629,248 @@ ggplot(tidy_cox, aes(x = estimate, y = clean_label, color = direction)) +
 :::
 
 ::: {.callout-side}
-**Extending the Analysis:** Building on the previous slide, statistical modeling evaluates multiple factors at once—both **department** and **reporting method**—against each group's `1.0×` baseline.
+**Extending the Analysis:** Building on the previous slide, [statistical modeling]{.method-tip data-tip="Cox proportional-hazards model" tabindex="0"} evaluates multiple factors at once—both **department** and **reporting method**—against each group's `1.0×` baseline.
 
 **Key Associations:** **Public Works** closes nearly twice as fast as baseline (`~1.95×`), while **Parks & Recreation** (`~0.67×`) and non-app channels (**Phone Call**, **Web Self-Service**, `~0.8×`) associate with slower turnaround.
 
 ::: {.pm-note}
 **For Property Management:** Evaluating several work-order factors together—such as site team, repair type, and intake channel—helps identify which operational attributes speed up or slow down resolution.
+:::
+:::
+::::
+
+## Examining Weekly Workload Balance
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-queue-balance
+#| echo: false
+#| warning: false
+#| fig-width: 8.2
+#| fig-height: 5.5
+#| dpi: 200
+
+dept_labels_q <- c(
+  "PWDx" = "Public Works",
+  "INFO" = "Mayor's Hotline",
+  "PARK" = "Parks & Recreation",
+  "ISD"  = "Inspectional Services",
+  "BTDT" = "Transportation"
+)
+
+queue_dynamics <- sla_delta_data %>%
+  filter(department %in% names(dept_labels_q)) %>%
+  mutate(
+    dept_name  = factor(dept_labels_q[department], levels = unname(dept_labels_q)),
+    open_week  = as.Date(floor_date(open_dt, "week")),
+    close_week = as.Date(floor_date(closed_dt, "week"))
+  )
+
+arrivals <- queue_dynamics %>%
+  group_by(dept_name, week = open_week) %>%
+  summarise(tickets_opened = n(), .groups = "drop")
+
+services <- queue_dynamics %>%
+  filter(!is.na(close_week)) %>%
+  group_by(dept_name, week = close_week) %>%
+  summarise(tickets_closed = n(), .groups = "drop")
+
+backlog_velocity <- arrivals %>%
+  full_join(services, by = c("dept_name", "week")) %>%
+  replace_na(list(tickets_opened = 0, tickets_closed = 0)) %>%
+  mutate(
+    net_queue_change = tickets_opened - tickets_closed,
+    status = factor(
+      if_else(net_queue_change > 0, "Backlog Growing (Opened > Closed)", "Backlog Shrinking (Closed ≥ Opened)"),
+      levels = c("Backlog Growing (Opened > Closed)", "Backlog Shrinking (Closed ≥ Opened)")
+    )
+  ) %>%
+  filter(week >= min(arrivals$week, na.rm = TRUE) & week <= max(arrivals$week, na.rm = TRUE))
+
+ggplot(backlog_velocity, aes(x = week, y = net_queue_change, fill = status)) +
+  geom_col(width = 6, alpha = 0.88) +
+  geom_hline(yintercept = 0, color = "#041e49", linewidth = 0.65) +
+  facet_wrap(~ dept_name, scales = "free_y", ncol = 2) +
+  scale_x_date(date_breaks = "3 months", date_labels = "%b") +
+  scale_y_continuous(labels = comma) +
+  scale_fill_manual(
+    values = c(
+      "Backlog Growing (Opened > Closed)"   = "#d73027",
+      "Backlog Shrinking (Closed ≥ Opened)" = "#2780e3"
+    )
+  ) +
+  labs(
+    title = "Weekly Net Change in Open Requests by Department",
+    subtitle = "Requests opened minus requests closed each week in 2024 (scales vary by department).",
+    x = "Week (2024)",
+    y = "Net Weekly Change"
+  ) +
+  theme_slide(base_size = 12.5) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11, color = "#041e49"),
+    panel.spacing = unit(0.65, "lines"),
+    axis.text.x = element_text(size = 9.5)
+  )
+```
+:::
+
+::: {.callout-side}
+**The View:** Moving from individual ticket speed to overall [weekly workload balance]{.method-tip data-tip="Queueing theory: arrival rate (λ) vs. service rate (μ)" tabindex="0"}, each bar tracks requests opened minus closed that week.
+
+**Public Works** and **Mayor's Hotline** stay near balance. **Parks** and **Inspectional Services** accumulate backlog through spring before mid-year clearances (around the July 1 fiscal reset). **Transportation's** ~1,500 single-week drop points to an administrative batch closure.
+
+::: {.pm-note}
+**For Property Management:** Even fast routine repairs cannot prevent a backlog if weekly arrivals exceed completions. Tracking weekly *opened minus closed* flags workload drift—and bulk administrative resets—early.
+:::
+:::
+::::
+
+## Examining Geographic Patterns in Overdue Rates
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-spatial-moran
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-width: 8.2
+#| fig-height: 5.3
+#| dpi: 200
+
+boston_tracts <- tracts(state = "MA", county = "Suffolk", cb = TRUE, year = 2022, progress_bar = FALSE) %>%
+  st_transform(crs = 4326)
+
+spatial_311 <- sla_delta_data %>%
+  filter(!is.na(latitude), !is.na(longitude)) %>%
+  filter(!str_detect(if_else(is.na(source), "Unknown", as.character(source)), "Maximo")) %>%
+  mutate(is_breach = if_else(on_time == "ONTIME", 0L, 1L)) %>%
+  st_as_sf(coords = c("longitude", "latitude"), crs = 4326)
+
+tract_breaches <- boston_tracts %>%
+  st_join(spatial_311, left = FALSE) %>%
+  group_by(GEOID) %>%
+  summarise(
+    total_tickets = n(),
+    breach_rate = mean(is_breach, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(total_tickets > 50)
+
+neighbors <- poly2nb(tract_breaches, queen = TRUE)
+weights   <- nb2listw(neighbors, style = "W", zero.policy = TRUE)
+moran_res <- moran.test(tract_breaches$breach_rate, weights, zero.policy = TRUE)
+
+ggplot(tract_breaches) +
+  geom_sf(aes(fill = breach_rate), color = "grey75", linewidth = 0.15) +
+  scale_fill_viridis_c(
+    option = "magma",
+    labels = percent_format(accuracy = 1),
+    name = "Overdue Rate"
+  ) +
+  theme_void(base_size = 13) +
+  labs(
+    title = "Share of Requests Closed Past Target by Census Tract",
+    subtitle = "2024 closed requests across tracts with >50 work orders (excluding automated feeds)."
+  ) +
+  theme(
+    plot.title = element_text(face = "bold", size = 14.5, color = "#041e49", hjust = 0),
+    plot.subtitle = element_text(size = 11, color = "#55595c", hjust = 0, margin = margin(b = 8)),
+    legend.position = "right",
+    legend.title = element_text(face = "bold", size = 11, color = "#041e49"),
+    legend.text = element_text(size = 10)
+  )
+```
+:::
+
+::: {.callout-side}
+**The View:** Mapping overdue rates across census tracts asks whether late closures are scattered randomly across the city or grouped by geography.
+
+**Not Random:** [Spatial testing]{.method-tip data-tip="Global Moran's I = 0.25 (p < 0.001)" tabindex="0"} confirms that neighboring tracts share similar overdue rates—pointing to geographic patterns rather than isolated chance.
+
+::: {.pm-note}
+::: {.pm-note}
+**For Property Management:** Mapping turnaround rates across a multi-site portfolio reveals whether delays are isolated to a single property or stem from shared regional vendors, roving specialist coverage, or local supply bottlenecks.
+:::
+:::
+:::
+::::
+
+## Pinpointing Geographic Clusters of Delays
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-spatial-lisa
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-width: 8.2
+#| fig-height: 5.3
+#| dpi: 200
+
+local_m  <- localmoran(tract_breaches$breach_rate, weights, zero.policy = TRUE)
+c_breach <- tract_breaches$breach_rate - mean(tract_breaches$breach_rate, na.rm = TRUE)
+c_lag    <- lag.listw(weights, c_breach, zero.policy = TRUE)
+
+lisa_levels <- c(
+  "Higher-Delay Cluster (High-High)",
+  "Faster-Service Cluster (Low-Low)",
+  "Local High Outlier (High-Low)",
+  "Local Low Outlier (Low-High)",
+  "Not Significant"
+)
+
+lisa_tracts <- tract_breaches %>%
+  mutate(
+    p_val = local_m[, 5],
+    quadrant = case_when(
+      c_breach > 0 & c_lag > 0 ~ "Higher-Delay Cluster (High-High)",
+      c_breach < 0 & c_lag < 0 ~ "Faster-Service Cluster (Low-Low)",
+      c_breach > 0 & c_lag < 0 ~ "Local High Outlier (High-Low)",
+      c_breach < 0 & c_lag > 0 ~ "Local Low Outlier (Low-High)",
+      TRUE ~ "Not Significant"
+    ),
+    lisa_cluster = factor(
+      if_else(p_val <= 0.05, quadrant, "Not Significant"),
+      levels = lisa_levels
+    )
+  )
+
+lisa_colors <- c(
+  "Higher-Delay Cluster (High-High)" = "#d73027",
+  "Faster-Service Cluster (Low-Low)" = "#2780e3",
+  "Local High Outlier (High-Low)"    = "#fdae61",
+  "Local Low Outlier (Low-High)"     = "#9ecae1",
+  "Not Significant"                  = "#efefef"
+)
+
+ggplot(lisa_tracts) +
+  geom_sf(aes(fill = lisa_cluster), color = "grey65", linewidth = 0.15) +
+  scale_fill_manual(values = lisa_colors, drop = FALSE, name = "Spatial Pattern") +
+  theme_void(base_size = 13) +
+  labs(
+    title = "Statistically Significant Geographic Clusters of Overdue Work",
+    subtitle = "Contiguous tracts showing consistent delay or speed advantages (p < 0.05)."
+  ) +
+  theme(
+    plot.title = element_text(face = "bold", size = 14.5, color = "#041e49", hjust = 0),
+    plot.subtitle = element_text(size = 11, color = "#55595c", hjust = 0, margin = margin(b = 8)),
+    legend.position = "right",
+    legend.title = element_text(face = "bold", size = 11, color = "#041e49"),
+    legend.text = element_text(size = 10)
+  )
+```
+:::
+
+::: {.callout-side}
+**The View:** Moving from a citywide test to [local cluster mapping]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} pinpoints exactly where higher-delay zones (red) and faster-service zones (blue) concentrate.
+
+**Transit & Geography:** Higher-delay clusters appear in outer or bridge-separated areas (**Jamaica Plain–Roslindale**, **Charlestown**, **South Boston**), while faster-service clusters sit near the **downtown core**.
+
+::: {.pm-note}
+**For Property Management:** Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
 :::
 :::
 ::::
