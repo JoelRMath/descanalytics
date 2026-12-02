@@ -348,3 +348,203 @@ $link-color-hover: #0056b3;
   opacity: 1;
   visibility: visible;
 }
+
+/* Slide 14: Dip Test status strip + compact DataTable */
+.reveal .season-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.reveal .season-badge {
+  background: #f4f8fd;
+  border: 1px solid #c9dff7;
+  border-top: 3px solid #2780e3;
+  border-radius: 3px;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 0.44em;
+  line-height: 1.25;
+  color: #041e49;
+}
+
+.reveal .season-badge.weak {
+  background: #fff9eb;
+  border-color: #eed484;
+  border-top-color: #d97706;
+}
+
+.reveal .season-badge strong {
+  display: block;
+  font-size: 1.1em;
+}
+
+.reveal .dt-slide .dataTables_wrapper {
+  font-size: 0.44em;
+  color: #373a3c;
+}
+
+.reveal .dt-slide table.dataTable thead th {
+  background-color: #f4f6f9;
+  color: #041e49;
+  padding: 5px 8px;
+  border-bottom: 2px solid #2780e3;
+}
+
+.reveal .dt-slide table.dataTable tbody td {
+  padding: 4px 8px;
+}
+
+.reveal .dt-slide .dataTables_filter input {
+  font-size: 1em;
+  padding: 2px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+}
+
+/* Slide 15: Hybrid pipeline + Winter vs. Fall comparison cards */
+.reveal .ai-pipeline {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.reveal .pipe-step {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-top: 3px solid #2780e3;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 0.44em;
+  line-height: 1.3;
+  color: #373a3c;
+}
+
+.reveal .pipe-step strong {
+  display: block;
+  color: #041e49;
+  margin-bottom: 2px;
+}
+
+.reveal .pipe-arrow {
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #2780e3;
+}
+
+.reveal .signal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.reveal .signal-card {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-top: 4px solid #2780e3;
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-size: 0.44em;
+  line-height: 1.35;
+  color: #373a3c;
+}
+
+.reveal .signal-card.mixed {
+  border-top-color: #d97706;
+  background: #fffdf7;
+}
+
+.reveal .signal-card h4 {
+  margin: 0 0 4px 0;
+  font-size: 1.12em;
+  color: #041e49;
+}
+
+.reveal .signal-words {
+  font-size: 0.92em;
+  color: #55595c;
+  margin-bottom: 6px;
+}
+
+.reveal .signal-quote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid #cbd5e1;
+  font-style: italic;
+}
+
+/* Slide 16: Concrete PM applications table + takeaway banner */
+.reveal .pm-table-wrap table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 10px 0 14px 0;
+  font-size: 0.45em;
+  line-height: 1.35;
+}
+
+.reveal .pm-table-wrap table thead th {
+  background-color: #041e49;
+  color: #ffffff;
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 3px solid #2780e3;
+}
+
+.reveal .pm-table-wrap table tbody td {
+  padding: 8px 10px;
+  vertical-align: top;
+  border-bottom: 1px solid #dbe4ee;
+  color: #373a3c;
+  white-space: normal;
+}
+
+.reveal .pm-table-wrap table tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+
+.reveal .pm-table-wrap table th:nth-child(1),
+.reveal .pm-table-wrap table td:nth-child(1) {
+  width: 24%;
+}
+
+.reveal .pm-table-wrap table tbody td:nth-child(1) {
+  font-weight: 600;
+  color: #041e49;
+}
+
+.reveal .pm-table-wrap table th:nth-child(2),
+.reveal .pm-table-wrap table td:nth-child(2) {
+  width: 34%;
+}
+
+.reveal .pm-table-wrap table th:nth-child(3),
+.reveal .pm-table-wrap table td:nth-child(3) {
+  width: 42%;
+}
+
+.reveal .closing-banner {
+  background: #eef5fc;
+  border: 1px solid #b8d4f4;
+  border-left: 5px solid #2780e3;
+  border-radius: 4px;
+  padding: 9px 14px;
+  font-size: 0.43em;
+  line-height: 1.35;
+  color: #041e49;
+}
+
+.reveal .closing-banner p {
+  margin: 0;
+  font-size: 1em;
+}
+
+.reveal .closing-banner p + p {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #cfe1f7;
+}

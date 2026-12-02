@@ -1,0 +1,41 @@
+
+## Examining Open Requests in 2024
+**Statistical Confirmation:** [Formal testing]{.method-tip data-tip="Hartigan's dip test" tabindex="0"} confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
+
+## Tracing the Two Waves to Major Disruptions
+**For Property Management:** Tracking open-ticket *age* by team—not just total open counts—can flag when a capital project, weather event, or turnover rush quietly stalls routine resident repairs.
+
+## Examining Closed Request Times Against Target Timelines
+**Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use [specialized statistics]{.method-tip data-tip="Volume-weighted Kolmogorov-Smirnov distances" tabindex="0"}—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
+
+## What Shapes On-Time Performance?
+**For Property Management:** When turnaround times slip, reviewing not only buildings or districts, but also specific repair categories, crew routing, and vendor handoffs helps pinpoint where delays originate.
+
+## Examining Seasonal Demand Across Departments
+**For Property Management:** Because site crews are typically generalists, tracking this gap by **property** or **work category** (HVAC, snow, turnovers) highlights where seasonal vendors or cross-site support help most.
+
+## Examining Resolution Timelines Across Departments
+**For Property Management:** These curves can be built across any category—work type, building, or **site team**—helping spot where a team may be understaffed, stretched thin, or facing workflow bottlenecks.
+
+## Examining Multiple Factors Behind Resolution Speed
+**For Property Management:** Evaluating several work-order factors together—such as site team, repair type, and intake channel—helps identify which operational attributes speed up or slow down resolution.
+
+## Examining Weekly Workload Balance
+**For Property Management:** Even fast routine repairs cannot prevent a backlog if weekly arrivals exceed completions. Tracking weekly *opened minus closed* flags workload drift—and bulk administrative resets—early.
+
+## Examining Geographic Patterns in Overdue Rates
+
+## Examining Geographic Patterns in Overdue Rates
+**For Property Management:** Mapping turnaround rates across a multi-site portfolio reveals whether delays are isolated to a single property or stem from shared regional vendors, roving specialist coverage, or local supply bottlenecks.
+
+## Pinpointing Geographic Clusters of Delays
+**For Property Management:** Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
+
+## Extracting Signal from Free-Text Notes
+**For Property Management:** Extracted vocabulary specific to repair categories or assets can reveal root causes and potential items to focus on.
+
+## Spotting Seasonal Work in Technician Notes
+**For Property Management:** Partitioning maintenance notes by **season**, **property**, or **crew** can reveal recurring repair themes across work orders.
+
+## Pairing Statistical Extraction with Local AI
+**For Property Management:** Pairing statistical extraction with on-device AI keeps resident data private and can help managers obtain a short summary of the notes associated with a category of requests.

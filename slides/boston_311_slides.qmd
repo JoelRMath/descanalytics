@@ -1,6 +1,6 @@
 ---
 title: "Extracting Insights from a Service Request Database"
-subtitle: "What 283,000 Boston 311 Tickets Show for Property Maintenance"
+subtitle: "What 283,000 Boston 311 Tickets Show for Property Management"
 author: "Joël R. Pradines, Ph.D."
 format:
   revealjs:
@@ -31,6 +31,9 @@ library(broom)
 library(sf)
 library(tigris)
 library(spdep)
+library(DT)
+library(tidytext)
+library(diptest)
 
 options(tigris_use_cache = TRUE)
 
@@ -282,9 +285,7 @@ ggplot(sla_delta_data, aes(x = sla_delta_days, fill = compliance_status)) +
 **Lopsided Timelines:** Most closed requests wrap up right before their deadline, while a smaller share stretches well past it.
 
 ::: {.pm-note}
-::: {.pm-note}
 **Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use [specialized statistics]{.method-tip data-tip="Volume-weighted Kolmogorov-Smirnov distances" tabindex="0"}—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
-:::
 :::
 :::
 ::::
@@ -772,7 +773,7 @@ ggplot(tract_breaches) +
   theme_void(base_size = 13) +
   labs(
     title = "Share of Requests Closed Past Target by Census Tract",
-    subtitle = "2024 closed requests across tracts with >50 work orders (excluding automated feeds)."
+    subtitle = "Step 1: Raw overdue rates by census tract (2024; >50 requests, excluding automated feeds)."
   ) +
   theme(
     plot.title = element_text(face = "bold", size = 14.5, color = "#041e49", hjust = 0),
@@ -785,14 +786,12 @@ ggplot(tract_breaches) +
 :::
 
 ::: {.callout-side}
-**The View:** Mapping overdue rates across census tracts asks whether late closures are scattered randomly across the city or grouped by geography.
+**The View:** Every tract is shaded by its raw overdue rate, but heatmaps are easy to over-interpret by eye.
 
-**Not Random:** [Spatial testing]{.method-tip data-tip="Global Moran's I = 0.25 (p < 0.001)" tabindex="0"} confirms that neighboring tracts share similar overdue rates—pointing to geographic patterns rather than isolated chance.
+**Step 1 — Is the Pattern Real?** [Spatial testing]{.method-tip data-tip="Global Moran's I = 0.25 (p < 0.001)" tabindex="0"} confirms that neighboring tracts genuinely share similar rates rather than varying at random—justifying a closer look at *where*.
 
-::: {.pm-note}
 ::: {.pm-note}
 **For Property Management:** Mapping turnaround rates across a multi-site portfolio reveals whether delays are isolated to a single property or stem from shared regional vendors, roving specialist coverage, or local supply bottlenecks.
-:::
 :::
 :::
 ::::
@@ -852,7 +851,7 @@ ggplot(lisa_tracts) +
   theme_void(base_size = 13) +
   labs(
     title = "Statistically Significant Geographic Clusters of Overdue Work",
-    subtitle = "Contiguous tracts showing consistent delay or speed advantages (p < 0.05)."
+    subtitle = "Step 2: Everyday variation is greyed out, leaving only statistically confirmed clusters (p < 0.05)."
   ) +
   theme(
     plot.title = element_text(face = "bold", size = 14.5, color = "#041e49", hjust = 0),
@@ -865,12 +864,295 @@ ggplot(lisa_tracts) +
 :::
 
 ::: {.callout-side}
-**The View:** Moving from a citywide test to [local cluster mapping]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} pinpoints exactly where higher-delay zones (red) and faster-service zones (blue) concentrate.
+**Step 2 — Filtering Out Noise:** While the previous map shows *every* raw rate, [local cluster filtering]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} greys out routine variation so only confirmed pockets stand out.
 
-**Transit & Geography:** Higher-delay clusters appear in outer or bridge-separated areas (**Jamaica Plain–Roslindale**, **Charlestown**, **South Boston**), while faster-service clusters sit near the **downtown core**.
+**Confirmed Pockets:** Several eye-catching tracts fade to grey, leaving clear higher-delay clusters (**Jamaica Plain–Roslindale**, **Charlestown**, **South Boston**) and faster-service pockets near **downtown**.
 
 ::: {.pm-note}
 **For Property Management:** Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
 :::
 :::
 ::::
+
+## Extracting Signal from Free-Text Notes
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-emi-ranking
+#| echo: false
+#| warning: false
+#| message: false
+#| fig-width: 8.2
+#| fig-height: 5.2
+#| dpi: 200
+
+mi_results <- read_csv("../data/mi_results.csv", show_col_types = FALSE)
+
+emi_summary <- mi_results %>%
+  group_by(factor) %>%
+  summarise(mean_emi = mean(expected_mi, na.rm = TRUE), .groups = "drop") %>%
+  mutate(
+    factor_label = case_match(
+      factor,
+      "queue"        ~ "Routing Queue",
+      "type"         ~ "Request Type",
+      "reason"       ~ "Service Reason",
+      "department"   ~ "Department",
+      "subject"      ~ "Subject Area",
+      "neighborhood" ~ "Neighborhood",
+      "source"       ~ "Reporting Method",
+      .default = factor
+    ),
+    group_type = if_else(
+      factor %in% c("neighborhood", "source"),
+      "Circumstantial (Where / How)",
+      "Functional (What / Who)"
+    ),
+    factor_label = fct_reorder(factor_label, mean_emi)
+  )
+
+ggplot(emi_summary, aes(x = mean_emi, y = factor_label, fill = group_type)) +
+  geom_col(width = 0.65, alpha = 0.92) +
+  geom_text(
+    aes(label = sprintf("%.4f", mean_emi)),
+    hjust = -0.15, size = 3.6, fontface = "bold", color = "#041e49"
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.18))) +
+  scale_fill_manual(
+    values = c(
+      "Functional (What / Who)"      = "#2780e3",
+      "Circumstantial (Where / How)" = "#94a3b8"
+    )
+  ) +
+  labs(
+    title = "Vocabulary Specificity Across Tracked Request Attributes",
+    subtitle = "Average word-level information content extracted from technician closure notes.",
+    x = "Mean Information Signal (EMI, bits)",
+    y = NULL,
+    fill = NULL
+  ) +
+  theme_slide(base_size = 13) +
+  theme(
+    axis.text.y = element_text(face = "bold", size = 11.5),
+    panel.grid.major.y = element_blank()
+  )
+```
+:::
+
+::: {.callout-side}
+**The View:** Technician closure notes are filled with everyday boilerplate (*"completed"*, *"resident"*). Using [statistical filtering]{.method-tip data-tip="Expected Mutual Information (EMI)" tabindex="0"}, we remove generic words and measure how much distinct vocabulary maps to each attribute of requests.
+
+**Echoing Slide 6:** Functional fields (**queue**, **type**, **reason**, **department**) carry dense technical language, while **neighborhood** and **reporting method** add very little distinct vocabulary.
+
+::: {.pm-note}
+**For Property Management:** Extracted vocabulary specific to repair categories or assets can reveal root causes and potential items to focus on.
+:::
+:::
+::::
+
+## Spotting Seasonal Work in Technician Notes
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-seasonal-dip-badges
+#| echo: false
+#| warning: false
+#| message: false
+#| results: asis
+
+pwdx_source <- if (exists("boston_clean")) {
+  boston_clean
+} else {
+  read_csv("../data/boston_clean.csv", show_col_types = FALSE)
+}
+
+prep_pwdx <- pwdx_source %>%
+  filter(department == "PWDx", !is.na(closure_reason), !is.na(open_dt)) %>%
+  mutate(
+    month_num = month(open_dt),
+    season = factor(
+      case_when(
+        month_num %in% c(12, 1, 2) ~ "Winter",
+        month_num %in% c(3, 4, 5)  ~ "Spring",
+        month_num %in% c(6, 7, 8)  ~ "Summer",
+        month_num %in% c(9, 10, 11) ~ "Fall"
+      ),
+      levels = c("Winter", "Spring", "Summer", "Fall")
+    )
+  )
+
+tokens_pwdx <- prep_pwdx %>%
+  unnest_tokens(word, closure_reason) %>%
+  filter(str_detect(word, "^[a-z]+$")) %>%
+  anti_join(stop_words, by = "word")
+
+N_tot <- nrow(tokens_pwdx)
+p_c <- tokens_pwdx %>% count(season, name = "N_c") %>% mutate(P_c = N_c / N_tot)
+p_w <- tokens_pwdx %>% count(word, name = "N_w") %>% filter(N_w >= 10) %>% mutate(P_w = N_w / N_tot)
+
+mi_pwdx <- tokens_pwdx %>%
+  semi_join(p_w, by = "word") %>%
+  count(word, season, name = "N_wc") %>%
+  mutate(P_wc = N_wc / N_tot) %>%
+  inner_join(p_c, by = "season") %>%
+  inner_join(p_w, by = "word") %>%
+  mutate(
+    pmi = log2(P_wc / (P_w * P_c)),
+    npmi = pmi / (-log2(P_c)),
+    emi_comp = P_wc * pmi
+  )
+
+emi_pwdx <- mi_pwdx %>% group_by(word) %>% summarise(emi = sum(emi_comp), .groups = "drop")
+
+dip_pwdx <- mi_pwdx %>%
+  inner_join(emi_pwdx, by = "word") %>%
+  filter(emi > 0, npmi > 0) %>%
+  group_by(season) %>%
+  summarise(dip_p = dip.test(npmi)$p.value, .groups = "drop") %>%
+  arrange(season) %>%
+  mutate(
+    cls = if_else(dip_p >= 0.05, "season-badge weak", "season-badge"),
+    p_lbl = if_else(dip_p < 0.001, "p < 0.001", sprintf("p = %.2f", dip_p)),
+    status_lbl = if_else(dip_p >= 0.05, "Mixed signal", "Distinct cluster")
+  )
+
+badges_html <- paste0(
+  "<div class='season-strip'>",
+  paste0(
+    "<div class='", dip_pwdx$cls, "'>",
+    "<strong>", dip_pwdx$season, "</strong>",
+    dip_pwdx$status_lbl, " (", dip_pwdx$p_lbl, ")",
+    "</div>",
+    collapse = ""
+  ),
+  "</div>"
+)
+
+knitr::asis_output(badges_html)
+```
+
+::: {.dt-slide}
+```{r}
+#| label: slide-seasonal-dt
+#| echo: false
+#| warning: false
+#| message: false
+
+seasonal_all <- read_csv("../data/PWDx_seasonal_pmi_all.csv", show_col_types = FALSE) %>%
+  select(any_of(c("Winter", "Spring", "Summer", "Fall")))
+
+datatable(
+  seasonal_all,
+  rownames = FALSE,
+  class = "compact stripe hover",
+  options = list(
+    pageLength = 8,
+    ordering = FALSE,
+    dom = "ftip",
+    language = list(search = "Search Public Works terms:"),
+    initComplete = JS(
+      "function(settings, json) {",
+      "  $(this.api().table().container()).find('input[type=search]').on('keydown', function(e) {",
+      "    e.stopPropagation();",
+      "  });",
+      "}"
+    )
+  )
+)
+```
+:::
+:::
+
+::: {.callout-side}
+**The View:** Applying [word-association scoring]{.method-tip data-tip="Expected & Normalized Pointwise Mutual Information (EMI / NPMI)" tabindex="0"} to **Public Works** notes by season isolates concrete seasonal work—try searching *snow*, *weed*, or *resurface*.
+
+**Signal Check:** [Multimodality testing]{.method-tip data-tip="Hartigan's dip test on seasonal NPMI scores" tabindex="0"} confirms distinct word clusters in **Winter**, **Spring**, and **Summer**, while **Fall** (*p* = 0.33) blends equipment terms (*sweepers*) with general feedback (*frustrating*, *prompt*).
+
+::: {.pm-note}
+**For Property Management:** Partitioning maintenance notes by **season**, **property**, or **crew** can reveal recurring repair themes across work orders.
+:::
+:::
+::::
+
+
+## Pairing Statistical Extraction with Local AI
+
+:::: {.split-fig}
+::: {.split-chart}
+```{r}
+#| label: slide-ai-comparison
+#| echo: false
+#| warning: false
+#| message: false
+
+llm_call_1 <- read_csv("../data/PWDx_seasonal_llm_profiles_top30_call1.csv", show_col_types = FALSE) %>%
+  rename(season = 1, profile = 2)
+
+winter_txt <- llm_call_1 %>%
+  filter(tolower(season) == "winter") %>%
+  pull(profile) %>%
+  .[1] %>%
+  str_squish()
+
+fall_txt <- llm_call_1 %>%
+  filter(tolower(season) == "fall") %>%
+  pull(profile) %>%
+  .[1] %>%
+  str_squish()
+
+slide15_html <- paste0(
+  "<div class='ai-pipeline'>",
+    "<div class='pipe-step'><strong>1. Raw Work Orders</strong>250K+ notes; boilerplate drowns out themes and exceeds AI context limits.</div>",
+    "<div class='pipe-arrow'>&rarr;</div>",
+    "<div class='pipe-step'><strong>2. Statistical Filter</strong>100% deterministic coverage; isolates top words and checks signal strength.</div>",
+    "<div class='pipe-arrow'>&rarr;</div>",
+    "<div class='pipe-step'><strong>3. Local AI Summary</strong>On-device LLM translates strong word lists into plain-English profiles.</div>",
+  "</div>",
+  "<div class='signal-grid'>",
+    "<div class='signal-card'>",
+      "<h4>Strong Signal: Winter</h4>",
+      "<div class='signal-words'><strong>Top terms:</strong> plow, salt, unshoveled, icy, slush</div>",
+      "<p class='signal-quote'>", winter_txt, "</p>",
+    "</div>",
+    "<div class='signal-card mixed'>",
+      "<h4>Mixed Signal: Fall (p = 0.33)</h4>",
+      "<div class='signal-words'><strong>Top terms:</strong> sweepers, machinery + frustrating, eager</div>",
+      "<p class='signal-quote'>", fall_txt, "</p>",
+    "</div>",
+  "</div>"
+)
+
+knitr::raw_html(slide15_html)
+```
+:::
+
+::: {.callout-side}
+**Why Not Just Use AI?** Feeding thousands of raw work orders directly into an LLM hits context limits, lets boilerplate dominate, and cannot guarantee repeatable results—while random sampling misses specialized technical work.
+
+**Guardrails Matter:** When statistical filtering confirms concrete terms (**Winter**), a [local AI model]{.method-tip data-tip="Offline Llama 3 via Ollama (no external API)" tabindex="0"} writes clean, stable summaries. When the signal is mixed (**Fall**), the AI blends service comments into an invented narrative—showing why the statistical check comes first.
+
+::: {.pm-note}
+**For Property Management:** Pairing statistical extraction with on-device AI keeps resident data private and can help managers obtain a short summary of the notes associated with a category of requests.
+:::
+:::
+::::
+
+## Practical Applications for Property Management
+
+::: {.pm-table-wrap}
+| Operational Question | What to Track in Work Orders | Concrete Management Action |
+| :--- | :--- | :--- |
+| Are major projects or surges stalling routine repairs? | Open-ticket **age** by team and weekly **opened minus closed** counts | Spot when capital projects, weather events, or turnover rushes create backlog drift—and flag bulk administrative resets early. |
+| Why are turnaround times slipping? | Full delay timelines across **site team**, **repair category**, **routing**, and **intake channel** | Pinpoint understaffed crews, vendor handoff delays, or workflow bottlenecks rather than blaming a building as a whole. |
+| Where do seasonal spikes overwhelm generalist crews? | Seasonal volume gaps by **property** and **work category** (HVAC, snow, turnovers) | Target seasonal contractors or cross-site support where peaks outstrip local crew capacity. |
+| Is a slow property isolated or part of a regional issue? | Portfolio overdue maps filtered into **confirmed hotspots** vs. **isolated outliers** | Distinguish a single-site problem from regional vendors, roving specialists, or local supply gaps—guiding parts staging and recruiting. |
+| What recurring issues hide inside technician notes? | Distinct vocabulary by **asset**, **repair category**, **season**, **property**, or **crew** | Reveal root causes and repeat themes directly; optionally add **on-device AI** for short, private category summaries. |
+:::
+
+::: {.closing-banner}
+**Statistics First, AI Optional:** Every operational check above runs on routine work-order logs using transparent, repeatable statistics; private, on-device AI enters only in the final row as a lightweight shortcut for summarizing extracted notes.
+
+**Statistical Expertise Matters:** Every operational dataset is unique—shaped by its own workflows, edge cases, and data quirks. Statistical judgment is required to separate genuine signals from routine noise and extract significant, actionable content.
+:::
