@@ -34,6 +34,8 @@ library(spdep)
 library(DT)
 library(tidytext)
 library(diptest)
+library(forcats)
+
 
 options(tigris_use_cache = TRUE)
 
@@ -57,8 +59,6 @@ theme_slide <- function(base_size = 14) {
       plot.margin = margin(6, 10, 6, 6)
     )
 }
-
-library(forcats)
 
 boston_clean <- read_csv(here("data", "boston_clean.csv"), show_col_types = FALSE)
 
@@ -154,6 +154,7 @@ ggplot() +
 :::
 :::
 ::::
+
 ## Tracing the Two Waves to Major Disruptions
 
 :::: {.split-fig}
@@ -515,7 +516,7 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
   ) +
   guides(color = guide_legend(nrow = 2)) +
   labs(
-    title = "Share of Requests Still Open Over Time (Days 1–50)",
+    title = "Share of Requests Still Open Over Time (Days 0–50)",
     subtitle = "Closed requests across the five highest-volume departments in 2024.",
     x = "Days Since Request Opened",
     y = "Requests Still Unresolved"
@@ -527,7 +528,7 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
 ::: {.callout-side}
 **The View:** Rather than relying on a single average turnaround time, we track the [proportion of requests still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis" tabindex="0"} from **Day 0 to Day 50** across the five largest departments.
 
-**Distinct Paces:** Starting at Day 1 separates fast 24-hour triage (**Public Works**) from slower workflows, while Day 50 highlights lingering multi-week tails (**Parks & Recreation**).
+**Distinct Paces:** Starting at Day 0 separates fast 24-hour triage (**Public Works**) from slower workflows, while Day 50 highlights lingering multi-week tails (**Parks & Recreation**).
 
 ::: {.pm-note}
 **For Property Management:** These curves can be built across any category—work type, building, or **site team**—helping spot where a team may be understaffed, stretched thin, or facing workflow bottlenecks.
@@ -1104,9 +1105,9 @@ fall_txt <- llm_call_1 %>%
 
 slide15_html <- paste0(
   "<div class='ai-pipeline'>",
-    "<div class='pipe-step'><strong>1. Raw Work Orders</strong>250K+ notes; boilerplate drowns out themes and exceeds AI context limits.</div>",
+    "<div class='pipe-step'><strong>1. Raw Work Orders</strong>240K+ notes; boilerplate drowns out themes and exceeds AI context limits.</div>",
     "<div class='pipe-arrow'>&rarr;</div>",
-    "<div class='pipe-step'><strong>2. Statistical Filter</strong>100% deterministic coverage; isolates top words and checks signal strength.</div>",
+    "<div class='pipe-step'><strong>2. Statistical Extraction</strong>100% deterministic coverage; isolates top words and checks signal strength.</div>",
     "<div class='pipe-arrow'>&rarr;</div>",
     "<div class='pipe-step'><strong>3. Local AI Summary</strong>On-device LLM translates strong word lists into plain-English profiles.</div>",
   "</div>",
@@ -1139,7 +1140,7 @@ knitr::raw_html(slide15_html)
 :::
 ::::
 
-## Practical Applications for Property Management
+## Summary of Potential Applications for Property Management
 
 ::: {.pm-table-wrap}
 | Operational Question | What to Track in Work Orders | Concrete Management Action |
@@ -1154,5 +1155,5 @@ knitr::raw_html(slide15_html)
 ::: {.closing-banner}
 **Statistics First, AI Optional:** Every operational check above runs on routine work-order logs using transparent, repeatable statistics; private, on-device AI enters only in the final row as a lightweight shortcut for summarizing extracted notes.
 
-**Statistical Expertise Matters:** Every operational dataset is unique—shaped by its own workflows, edge cases, and data quirks. Statistical judgment is required to separate genuine signals from routine noise and extract significant, actionable content.
+**Statistical Expertise Matters:** Every operational dataset is unique—shaped by its own workflows, edge cases, and data quirks. Statistical judgment is required to separate genuine signals from routine noise and extract significant, actionable content. 
 :::

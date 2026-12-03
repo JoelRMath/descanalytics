@@ -26,7 +26,7 @@ This report is designed to be read modularly based on your interest:
 
 **For a rapid strategic overview**: Read Section 1.
 
-**For a detailed view of the work process**: Read section 2.
+**For a detailed view of the work process**: Read Section 2.
 
 **For reproducibility and code**: Refer to the Appendix.
 
@@ -63,7 +63,7 @@ This report illustrates the value of applying Data Science (DS) and Operations R
 
 To demonstrate the application of these methodologies, this report utilizes the publicly available Boston 311 (Year 2024) dataset as an applied proxy. Boston’s geographic districts and digital queues serve as a practical analog for decentralized property management. Just as a real estate portfolio is divided into building subsets managed by local teams, the city's workload is distributed across distinct neighborhoods. By treating constituent requests as tenant service orders, this dataset provides a relevant case study.
 
-## 1.3 Key findings
+## 1.3 Key Findings
 
 By applying Data Science and Operations Research methods to the 2024 dataset (242,033 closed records and 40,802 open records), we isolated operational drivers of municipal service. Because standard reporting metrics can be misleading in maintenance environments, this analysis relies on robust, non-parametric statistics and machine learning to address these limitations and uncover the following insights:
 
@@ -77,19 +77,17 @@ To address this, we developed a deterministic text compression pipeline (Section
 
 While feeding these isolated arrays to a local LLM can generate concise physical operational profiles (@tbl-llm-profiles), this final generative step requires strict oversight. The LLM produces stable, accurate translations *only when constrained by concrete, task-oriented nouns with large PMI values*. If the extracted vocabulary contains abstract or behavioral terms, the model exhibits generative volatility, potentially synthesizing conflicting narratives across identical prompts (@tbl-llm-seasonal-profiles-1, @tbl-llm-seasonal-profiles-2). This hybrid methodology—anchoring Generative AI with statistical filtering and human expertise—promises transferable and interesting applications for property management databases (Section 1.4).
 
-**Workforce Velocity (Survival Analysis)**: Standard average completion times suffer from survivorship bias because they only account for resolved tickets, ignoring the aging backlog of open requests. To provide a more accurate measure of true workforce velocity, we applied Kaplan-Meier survival curves (@fig-survival-analysis-departments) to model how departments process their entire queues over time:
+**Workforce Velocity (Survival Analysis)**: Standard average completion times suffer from survivorship bias because they exclude open requests, understating delays in backlogged queues. Incorporating year-end open requests as right-censored observations, Kaplan-Meier survival curves (@fig-survival-analysis-departments) reveal three distinct departmental profiles:
 
-- *Public Works (`PWDx`)*: Demonstrates a rapid triage model, clearing 80–85% of tickets within 48 to 72 hours.
+- *Public Works (`PWDx`)*: Demonstrates rapid triage, clearing over 82% of tickets within 48 hours and leveling off at `6.0%` unresolved past Day 60.
+- *Middle Tier (`BTDT`, `ISD`, `PARK`)*: Converges near `23–25%` unresolved past Day 60 once open backlogs are properly censored (`24.5%`, `24.1%`, and `23.3%`, respectively).
+- *Mayor's Hotline (`INFO`)*: Plateaus at `57.7%` unresolved past Day 60; forensic inspection shows cross-departmental requests (street cleaning, potholes, sign repair) remaining open, pointing to an unclosed referral/handoff gap rather than physical repair time alone.
 
-- *Baseline (`BTDT`, `INFO`, `ISD`)*: Clears approximately 75% of tickets within a week, followed by a steady resolution rate for the remainder.
-
-- *Parks & Recreation (`PARK`)*: Exhibits a structural bottleneck. The survival curve flatlines, with roughly 20% of tickets remaining unresolved past the 60-day mark.
-
-To complement the Kaplan-Meier estimates and isolate specific factors influencing resolution speed, we utilized Cox Proportional Hazards modeling. The adjusted model (@fig-cox-regression-model-adjusted) indicates that `PWDx` operates at nearly double the baseline speed, whereas `PARK` operates at a 35% deficit. Additionally, manual ticket intake (constituent phone calls, `INFO`) introduces administrative friction, slowing the resolution pipeline by approximately 22% compared to digital submissions.
+To evaluate department and intake channel jointly, we applied a Cox Proportional-Hazards model (@fig-cox-regression-model-adjusted). Relative to Transportation (`BTDT`), `PWDx` resolves tickets more than twice as fast ($\text{HR} = 2.26$), `PARK` is modestly faster ($\text{HR} = 1.11$), `ISD` is indistinguishable from baseline ($\text{HR} = 0.99$), and `INFO` lags sharply ($\text{HR} = 0.39$). Across reporting methods (relative to the resident mobile app), internal `City Worker App` submissions close 23% faster ($\text{HR} = 1.23$), whereas manual `Constituent Call` intake slows resolution by roughly 10% ($\text{HR} = 0.90$).
 
 **Queueing Dynamics & Budget Cycles**: Unlike survival analysis, which tracks the aging of individual tickets, queueing analysis measures overall system responsiveness by tracking input versus resolution rates (@fig-queue-velocity-analysis). The data shows that `PWDx` and `INFO` operate reactive systems, managing sudden volume spikes and recovering quickly. Conversely, `PARK` exhibits queue instability during the first six months of the year, accumulating a consistent backlog due to a deficit in daily capacity. A significant queue reduction in July aligns with the start of the municipal Fiscal Year, suggesting a reliance on seasonal budget allocations or temporary workforce expansion. Additionally, a single-day 1,500-ticket closure event in the Transportation Department (`BTD`) indicates an administrative batch-processing artifact rather than physical task completion.
 
-**Spatial Autocorrelation & Logistical Friction**: While flat geographical categories (such as zip codes or wards) show relatively small effect sizes compared to organizational routing, relying solely on categorical bins can obscure underlying physical topology. By applying continuous spatial autocorrelation (@fig-spatial-equity-morans-i), the *Local Indicators of Spatial Association (LISA)* analysis maps localized variations in service times (@fig-spatial-equity-lisa). The model identifies three "High-High" clusters (areas with elevated completion times) located further from the city's central core: *Allston-Brighton*, *East Boston*, and *Charlestown*. This pattern indicates that physical distance and infrastructure chokepoints introduce logistical friction for field teams dispatching to these neighborhoods. Conversely, faster resolution times ("Low-Low" clusters) are concentrated in the downtown core, likely reflecting the operational efficiency of proximity to centralized staging areas.
+**Spatial Autocorrelation & Logistical Friction**: While flat geographical categories (such as zip codes or wards) show relatively small effect sizes compared to organizational routing, relying solely on categorical bins can obscure underlying physical topology. Global spatial autocorrelation confirms significant clustering across census tracts (Moran's $I = 0.25$, $p = 1.37 \times 10^{-9}$; @fig-spatial-equity-morans-i), and *Local Indicators of Spatial Association (LISA)* isolate where those clusters occur (@fig-spatial-equity-lisa). LISA identifies three statistically significant "High-High" clusters (elevated SLA breach rates): a broad southwest corridor across **Jamaica Plain–Roslindale**, **Charlestown** across the Charles River, and a smaller harborfront pocket spanning **Downtown / Financial District and the South Boston Waterfront**. Conversely, "Low-Low" clusters (lower breach rates) concentrate in **South End**, **Back Bay**, and adjacent **Roxbury**, while other visually notable tracts (such as East Boston) do not reach statistical significance.
 
 ## 1.4 Potential Transferability to Property Management
 
@@ -107,9 +105,9 @@ While this report leverages a municipal dataset, the mathematical framework is p
   
   - **Regulatory Risk & Inspection Modeling**: Partitioning properties by historical regulatory outcomes isolates the exact semantic vocabulary that precedes failed regulatory standards (e.g., NSPIRE). This might map structural maintenance dependencies, acting as a direct empirical input for models that attempt to predict inspection scores.
 
-- **Workflow Dependencies & Administrative Friction**: Analyzing service metadata can reveal non-trivial operational dependencies that standard reporting misses. For example, this report demonstrated how the initial method of ticket intake (manual constituent phone calls handled by `INFO` versus direct digital submissions) introduces administrative friction that slows down downstream physical resolution times by roughly 22%, highlighting how digital bottlenecks impact field workflows.
+- **Workflow Dependencies & Administrative Friction**: Analyzing service metadata can reveal non-trivial operational dependencies that standard reporting misses. For example, this report demonstrated how manual intake channels (`Constituent Call` versus the resident mobile app) slow downstream resolution by roughly 10%, while central hotline referrals (`INFO`) can accumulate unclosed records when handoff closure workflows are disconnected—highlighting how administrative processes shape field metrics.
 
-- **Administrative Cycles & Capacity Dependencies**: Analytics can uncover how physical field workflows are dependent on non-physical administrative cycles. For example, queueing analysis in this report revealed that the `PARK` department lacks baseline daily capacity and instead rely on the July 1st start of the municipal Fiscal Year [(Boston.gov)](https://www.boston.gov/departments/city-council/fy2027-city-council-legislative-budget-review) to fund the workforce unlocks necessary to clear their accumulated backlogs.
+- **Administrative Cycles & Capacity Dependencies**: Analytics can uncover how physical field workflows depend on non-physical administrative cycles. For example, queueing analysis in this report revealed that `PARK` accumulates backlog throughout the first half of the year before flipping to sustained net recovery following the July 1st start of the municipal Fiscal Year [(Boston.gov)](https://www.boston.gov/departments/city-council/fy2027-city-council-legislative-budget-review), pointing to seasonal budget and staffing cycles as key levers for clearing backlogs.
 
 Ultimately, applying Data Science—specifically the descriptive and diagnostic analytics branches of Operations Research—to service request databases extracts operational intelligence, moving beyond basic dashboards to reveal true workforce capacity and structural bottlenecks.
 
@@ -125,7 +123,7 @@ Extracting this level of intelligence is not a matter of automated, plug-and-pla
 
 This statistically rigorous and advanced forensic work is detailed in the next section.
 
-# 2 Analytical Forensics: Detailed Findings and Methodology.
+# 2 Analytical Forensics: Detailed Findings and Methodology
 
 ## 2.1 Data Validation and Cohort Partitioning
 
@@ -1089,9 +1087,11 @@ To address this, we apply *Expected* and *Pointwise Mutual Information (EMI/PMI)
 
 **Expected Mutual Information (EMI)**
 
-Before evaluating category-specific vocabulary, we filter out administrative noise. Terms such as "completed," "resident," or "arrived" appear uniformly across categories and offer minimal structural signal. To identify and remove these terms, we calculate Expected Mutual Information (EMI). This metric aggregates a word's ($w$) probability distribution across all categories ($c \in C$) to quantify its overall informational value:
-$$EMI(w) = \sum_{c \in C} P(c \vert{} w) \cdot \log_2 \left( \frac{P(w, c)}{P(w)P(c)} \right)$$
-Words yielding $EMI \le 0$ provide no structural information and are removed from the global vocabulary. This filtering reduces the free text to a core vocabulary of operational terms.
+Before evaluating category-specific vocabulary, we filter out administrative noise. Terms such as "completed," "resident," or "arrived" appear broadly across categories and offer minimal structural signal. To quantify each word's ($w$) overall informational value across all categories ($c \in C$), we compute its Expected Mutual Information contribution:
+
+$$EMI(w) = \sum_{c \in C} P(w, c) \cdot \log_2 \left( \frac{P(w, c)}{P(w)P(c)} \right)$$
+
+Equivalently, $EMI(w) = P(w)\, D_{\mathrm{KL}}(P(C \mid w) \,\|\, P(C))$, which is strictly non-negative ($EMI(w) \ge 0$) and equals zero only when a word is statistically independent of the category partition. Weighting by $P(w, c)$ naturally downweights rare idiosyncratic tokens while elevating terms that are both frequent and strongly concentrated within specific categories. Words clustering near zero represent category-agnostic boilerplate, whereas words in the upper tail isolate the dataset's core operational vocabulary.
 
 **Pointwise Mutual Information (PMI)**
 
@@ -1247,7 +1247,7 @@ ggplot(plot_data, aes(x = expected_mi, fill = factor)) +
 
 Applying the Expected Mutual Information (EMI) equation across the structural categories yields the distribution in @fig-emi-distribution. Plotted on a logarithmic scale, the density near zero indicates that the majority of tokens are administrative noise distributed almost evenly across all categories.
 
-In contrast, the long right tail represents the structural vocabulary that passed the $EMI > 0$ threshold with *high* information scores.
+In contrast, the long right tail represents the structural vocabulary carrying high information scores well above the near-zero noise floor.
 
 Furthermore, ranking these factors by mean EMI reveals an alignment between vocabulary density and operational function.
 
@@ -1793,7 +1793,7 @@ The non-parametric Kaplan-Meier estimator models the probability of a request re
 #| message: false
 #| fig-width: 10
 #| fig-height: 6
-#| fig-cap: "Kaplan-Meier survival curves estimating the probability a ticket remains open over time. Department abbreviations: BTDT (Transportation), INFO (Mayor's Hotline), ISD (Inspectional Services), PARK (Parks & Recreation), PROP (Property Management), PWDx (Public Works)."
+#| fig-cap: "Kaplan-Meier survival curves estimating the probability a ticket remains open over time, incorporating year-end open requests as right-censored observations. Department abbreviations: BTDT (Transportation), INFO (Mayor's Hotline), ISD (Inspectional Services), PARK (Parks & Recreation), PWDx (Public Works)."
 
 library(dplyr)
 library(ggplot2)
@@ -1802,33 +1802,41 @@ library(broom)
 library(stringr)
 library(scales)
 
-# Isolate the top 5 departments
-top_5_depts <- sla_delta_data %>%
-  count(department, sort = TRUE) %>%
-  slice_head(n = 5) %>%
-  pull(department)
-survival_df <- sla_delta_data %>%
-  filter(department %in% top_5_depts) %>%
+# Administrative censoring cutoff at year-end (matching open_dt timezone)
+censor_dt <- max(boston_311$open_dt, na.rm = TRUE)
+
+# Unified cohort: closed tickets (event = 1) + open tickets (right-censored = 0)
+survival_base <- boston_311 %>%
+  filter(!is.na(open_dt), subject != "Animal Control") %>%
   mutate(
-    max_date = max(open_dt, na.rm = TRUE),
-    calc_end_dt = if_else(is.na(closed_dt), max_date, closed_dt),
+    is_closed     = (case_status == "Closed") & !is.na(closed_dt),
+    calc_end_dt   = if_else(is_closed, closed_dt, censor_dt),
     duration_days = as.numeric(difftime(calc_end_dt, open_dt, units = "days")),
-    status_ind = if_else(is.na(closed_dt), 0, 1)
+    status_ind    = if_else(is_closed, 1L, 0L)
   ) %>%
   filter(duration_days >= 0)
-# Fit the Kaplan-Meier Model
-km_fit <- survfit(Surv(duration_days, status_ind) ~ department, data = survival_df)
-tidy_km <- tidy(km_fit) %>% mutate(clean_dept = str_remove(strata, "department="))
-# Visualize the Hazard Curves
+
+# Focus on the five major operational departments analyzed across Sections 2.7–2.8
+target_depts <- c("BTDT", "INFO", "ISD", "PARK", "PWDx")
+
+survival_df <- survival_base %>%
+  filter(department %in% target_depts)
+
+# Fit the Kaplan-Meier model with true right-censoring
+km_fit  <- survfit(Surv(duration_days, status_ind) ~ department, data = survival_df)
+tidy_km <- tidy(km_fit) %>%
+  mutate(clean_dept = str_remove(strata, "department="))
+
+# Visualize the survival curves
 ggplot(tidy_km, aes(x = time, y = estimate, color = clean_dept)) +
-  geom_step(linewidth = 1.2, alpha = 0.8) +
-  coord_cartesian(xlim = c(0, 60)) + 
+  geom_step(linewidth = 1.2, alpha = 0.85) +
+  coord_cartesian(xlim = c(0, 60)) +
   scale_y_continuous(labels = percent_format(), limits = c(0, 1)) +
   scale_color_brewer(palette = "Set1") +
   theme_minimal() +
   labs(
     title = "Time-to-Resolution: Ticket Survival Analysis",
-    subtitle = "The mathematical probability that a 311 request remains unresolved as days pass.",
+    subtitle = "Probability that a 311 request remains unresolved over time (open tickets right-censored at year-end).",
     x = "Days Since Request Opened",
     y = "Probability Ticket is Still Open",
     color = "Department"
@@ -1836,24 +1844,24 @@ ggplot(tidy_km, aes(x = time, y = estimate, color = clean_dept)) +
   theme(plot.title = element_text(face = "bold", size = 14))
 ```
 
-The resulting survival curves demonstrate distinct operational profiles across departments:
+Incorporating year-end open tickets as right-censored observations reveals three distinct operational profiles across departments:
 
-**Public Works (PWDx)**: Approximately 80–85% of tickets are resolved within 48 to 72 hours, consistent with rapid, high-volume triage operations.
+**Public Works (`PWDx`)**: Demonstrates rapid, high-volume triage. Over 82% of tickets are resolved within 48 hours (`17.8%` remaining open at Day 2) and nearly 87% within a week (`13.4%` open at Day 7), leveling off at `6.0%` unresolved past Day 60.
 
-**Baseline Cluster (BTDT, INFO, ISD)**: These departments exhibit similar trajectories. Approximately 75% of tickets are closed within the first week, followed by a consistent resolution rate that approaches zero unresolved tickets by day 60.
+**Middle Tier (`BTDT`, `ISD`, `PARK`)**: Once unresolved backlogs are properly censored, Transportation, Inspectional Services, and Parks & Recreation converge closely by Day 60—with `24.5%`, `24.1%`, and `23.3%` of tickets still unresolved, respectively—despite reaching that plateau for different reasons. `PARK` clears roughly half of its tickets within two days (`50.9%` open at Day 2) before slowing on longer-horizon capital or seasonal work, whereas `BTDT` and `ISD` carry substantial year-end open backlogs (`22.3%` and `20.0%` unresolved among SLA-tracked requests), consistent with the transit-disruption waves identified in Section 2.2.
 
-**Parks and Recreation (PARK)**: The survival curve shows a pronounced right tail. While approximately 50% of tickets are resolved within the first few days, the resolution rate subsequently plateaus. By day 20, nearly 30% of tickets remain open, and roughly 20% remain unresolved past the 60-day mark. This indicates a bottleneck for long-term tickets, potentially reflecting capital budget constraints or dependencies on seasonal workflows.
+**Mayor's Hotline (`INFO`)**: Exhibits the highest unresolved tail, plateauing at `57.7%` still open past Day 60 (with `56.8%` unresolved across SLA-tracked tickets and `56.7%` across non-SLA tickets). Inspecting these open `INFO` records reveals cross-departmental field requests—including street cleaning, pothole repair, loud-party complaints, ground maintenance, and sign repair—suggesting a workflow closure gap where tickets logged through the central hotline are referred outward without being formally closed in the 311 system.
 
 ### 2.7.2 Multivariate Drivers of Resolution (Cox Proportional Hazards)
 
-Kaplan-Meier estimates provide overall resolution rates by department, but resolution time is also influenced by variables such as reporting method and the inclusion of contextual data (e.g., photographs). To isolate the effects of these covariates, we apply a Cox Proportional-Hazards model:
+Kaplan-Meier estimates provide overall resolution trajectories by department, but resolution speed is also influenced by covariates such as reporting method. To isolate the joint effects of department and intake channel while accounting for right-censored open tickets, we apply a Cox Proportional-Hazards model:
 
 $$h(t\vert{}X) = h_0(t) \exp(\beta_1 X_1 + \beta_2 X_2 + \dots + \beta_p X_p)$$
 Where:
 
 - $t$ represents the time elapsed (in days) since the request was opened.
 - $h(t\vert{}X)$ is the hazard rate. In this operational context, it is the probability of the ticket successfully closing at time $t$, given a specific set of operational variables $X$.
-- $h_0(t)$ is the baseline hazard, representing the underlying resolution speed of the system rwhen all variables are held at their default reference levels.
+- $h_0(t)$ is the baseline hazard, representing the underlying resolution speed of the system when all variables are held at their default reference levels.
 - $X_1, \dots, X_p$ are the predictor variables (our covariates, such as department and reporting source).
 - $\beta_1, \dots, \beta_p$ are the coefficients estimated by the regression model.
 
@@ -1869,7 +1877,7 @@ This multivariate regression exponentiates these coefficients ($\exp(\beta)$) to
 #| message: false
 #| fig-width: 10
 #| fig-height: 7
-#| fig-cap: "Hazard Ratios (Log Scale) isolating the impact of reporting sources and departments. Automated API integrations (e.g., 'Maximo Integration' used by the Boston 311 system) have been removed to isolate human workforce efficiency."
+#| fig-cap: "Hazard Ratios (Log Scale) isolating the impact of reporting sources and departments, with year-end open requests included as right-censored observations. Automated API integrations (e.g., 'Maximo Integration') have been removed to isolate human workforce efficiency. Reference levels: BTDT (department) and Citizens Connect App (reporting source)."
 
 library(dplyr)
 library(survival)
@@ -1878,39 +1886,37 @@ library(ggplot2)
 library(forcats)
 library(stringr)
 
-# Prepare Data and Filter Automated Artifacts
-cox_df <- sla_delta_data %>%
-  filter(department %in% c("BTDT", "ISD", "INFO", "PARK", "PWDx")) %>%
+# Build from survival_base (includes right-censored open tickets) and remove automated feeds
+cox_df <- survival_base %>%
+  filter(department %in% target_depts) %>%
   mutate(
-    calc_end_dt = if_else(is.na(closed_dt), max(open_dt, na.rm = TRUE), closed_dt),
-    duration_days = as.numeric(difftime(calc_end_dt, open_dt, units = "days")),
-    status_ind = if_else(is.na(closed_dt), 0, 1),
     source_clean = if_else(is.na(source), "Unknown", as.character(source))
   ) %>%
-  # Remove the Maximo API artifact to measure actual human work
   filter(duration_days > 0, !str_detect(source_clean, "Maximo"))
-# Fit the Adjusted Cox Model
+
+# Fit the adjusted Cox Proportional-Hazards model
 cox_model <- coxph(Surv(duration_days, status_ind) ~ department + source_clean, data = cox_df)
-# Tidy and Exponentiate
+
+# Tidy and exponentiate
 tidy_cox <- tidy(cox_model, exponentiate = TRUE, conf.int = TRUE) %>%
   filter(term != "") %>%
   mutate(
-    clean_term = str_remove_all(term, "department|source_clean"),
+    clean_term     = str_remove_all(term, "department|source_clean"),
     is_significant = if_else(p.value < 0.05, "Significant (p < .05)", "Not Significant"),
-    clean_term = fct_reorder(clean_term, estimate)
+    clean_term     = fct_reorder(clean_term, estimate)
   )
-# Build the Log-Scaled Forest Plot
+
+# Build the log-scaled forest plot
 ggplot(tidy_cox, aes(x = estimate, y = clean_term, color = is_significant)) +
   geom_vline(xintercept = 1, linetype = "dashed", color = "black", linewidth = 1) +
   geom_point(size = 4) +
   geom_errorbarh(aes(xmin = conf.low, xmax = conf.high), height = 0.2, linewidth = 1.2) +
-  # Apply base-10 log scale for mathematically accurate visual distances
-  scale_x_log10(breaks = c(0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5)) + 
+  scale_x_log10(breaks = c(0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5)) +
   scale_color_manual(values = c("Significant (p < .05)" = "#1b9e77", "Not Significant" = "#7570b3")) +
   theme_minimal() +
   labs(
     title = "Multivariate Drivers of Ticket Resolution",
-    subtitle = "Variables to the right (HR > 1) accelerate resolution. Variables to the left (HR < 1) delay it.",
+    subtitle = "Variables to the right (HR > 1) accelerate resolution; variables to the left (HR < 1) delay it.",
     x = "Hazard Ratio (Log-Scaled Multiplier of Resolution Speed)",
     y = "Operational Variable",
     color = "Statistical Significance"
@@ -1922,19 +1928,26 @@ ggplot(tidy_cox, aes(x = estimate, y = clean_term, color = is_significant)) +
   )
 ```
 
-In the multivariate forest plot, the central dashed line at $1.00$ establishes baseline resolution speed. Dots represent the Hazard Ratio (HR)—a direct speed multiplier. Variables to the right ($HR > 1$) accelerate resolution; those to the left ($HR < 1$) act as bottlenecks. The horizontal bars indicate 95% confidence intervals. Because none cross the baseline, we can state with 95% statistical confidence that these variables genuinely impact workforce velocity, rejecting the possibility of random anomalies.
+In the multivariate forest plot, the central dashed line at $1.00$ represents the reference baseline: **Transportation (`BTDT`)** for department and the **Citizens Connect App** (resident mobile app) for reporting method. Dots represent the adjusted Hazard Ratio (HR)—a multiplier of resolution rate—with 95% confidence intervals. Terms whose intervals do not cross $1.00$ (green) differ significantly from baseline ($p < 0.05$), whereas intervals crossing $1.00$ (purple) indicate no statistically significant difference.
 
-**Public Works (PWDx)** operates at nearly double the baseline speed, validating its rapid triage design.
+**Department Effects (vs. `BTDT`)**:
+- **`PWDx`** resolves tickets at more than twice the baseline rate ($\text{HR} = 2.26$, 95% CI: $2.24\text{–}2.29$), reinforcing its rapid-triage profile.
+- **`PARK`** shows a modest net rate advantage ($\text{HR} = 1.11$, 95% CI: $1.09\text{–}1.13$) once `BTDT`'s large open backlog and reporting-channel mix are controlled for, reflecting faster early closures and a lower overall censoring rate (though the two survival curves cross during intermediate durations).
+- **`ISD`** ($\text{HR} = 0.99$, $p = 0.54$) does not differ significantly from `BTDT`.
+- **`INFO`** operates at less than 40% of the baseline closure rate ($\text{HR} = 0.39$, 95% CI: $0.38\text{–}0.40$), reflecting its large share of unclosed referral tickets.
 
-**Parks (PARK)** faces a 35% speed deficit from long-tail bottlenecks.
-
-**INFO**: Manual intake channels like constituent phone calls introduce heavy administrative friction, slowing resolution pipelines by roughly 22% compared to digitally precise reporting via web portals.
+**Reporting Method Effects (vs. `Citizens Connect App`)**:
+- **`City Worker App`** accelerates resolution by 23% ($\text{HR} = 1.23$, 95% CI: $1.22\text{–}1.25$), consistent with field personnel logging actionable issues directly.
+- **`Employee Generated`** ($\text{HR} = 1.00$, $p = 0.88$) shows no significant difference from resident app submissions.
+- **`Self Service`** web submissions are slightly slower ($\text{HR} = 0.96$, $p = 0.024$), while manual **`Constituent Call`** intake introduces measurable administrative friction, slowing resolution by approximately 10% ($\text{HR} = 0.90$, 95% CI: $0.89\text{–}0.91$).
 
 ## 2.8 System Stability: Queueing Theory and Backlog Velocity
 
-While Survival Analysis evaluates the lifespan of individual tickets, it does not measure the aggregate dynamic health of a department. To diagnose systemic instability, we now use Queueing Theory. 
+While survival analysis evaluates the lifespan of individual tickets, it does not measure the aggregate dynamic health of a department. To diagnose systemic instability, we turn to queueing theory.
 
-This approach relies strictly on the mathematical balance between the Arrival Rate ($\lambda$)—tickets opened—and the Service Rate ($\mu$)—tickets closed. By calculating the net weekly queue change, we measure operational dynamics. When $\lambda > \mu$, the system enters a state of instability (growing backlog), regardless of how fast routine tickets are closed.
+This approach compares the weekly Arrival Rate ($\lambda$)—all requests opened, including those still open at year-end—against the weekly Service Rate ($\mu$)—requests closed. Tracking the net weekly queue change ($\lambda - \mu$) captures operational balance directly: when $\lambda > \mu$, the backlog grows regardless of how fast routine tickets are closed.
+
+> **Methodological Note (Cohort Boundary Effect):** Because this 2024 extract contains only requests *opened* during 2024, closures during 2024 of pre-2024 carry-over tickets are unobserved in $\mu$. As a result, $\lambda - \mu$ acts as a slight upper bound on true net queue growth—most noticeable in high-volume departments with a small, steady share of multi-month tickets. In a live property management database with continuous multi-year logs, carry-over closures are observed directly without this boundary bias.
 
 ```{r}
 #| label: fig-queue-velocity-analysis
@@ -1943,53 +1956,64 @@ This approach relies strictly on the mathematical balance between the Arrival Ra
 #| message: false
 #| fig-width: 12
 #| fig-height: 8
-#| fig-cap: "Queueing Stability: Weekly net change in unresolved tickets (Arrivals minus Services).Department abbreviations: BTDT (Transportation), INFO (Mayor's Hotline), ISD (Inspectional Services), PARK (Parks & Recreation), PROP (Property Management), PWDx (Public Works)."
+#| fig-cap: "Queueing Stability: Weekly net change in unresolved tickets (Arrivals minus Services), incorporating both closed and year-end open requests. Department abbreviations: BTDT (Transportation), INFO (Mayor's Hotline), ISD (Inspectional Services), PARK (Parks & Recreation), PWDx (Public Works)."
 
 library(dplyr)
 library(ggplot2)
 library(lubridate)
 library(tidyr)
 
-# Calculate the Arrival Rate (lambda) and Service Rate (mu) per week
-queue_dynamics <- sla_delta_data %>%
-  filter(department %in% c("BTDT", "ISD", "INFO", "PARK", "PWDx")) %>%
+# Build from survival_base so arrivals (lambda) include year-end open tickets
+queue_dynamics <- survival_base %>%
+  filter(department %in% target_depts) %>%
   mutate(
-    open_week = floor_date(open_dt, "week"),
-    close_week = floor_date(closed_dt, "week")
+    open_week  = as.Date(floor_date(open_dt, "week")),
+    close_week = if_else(is_closed, as.Date(floor_date(closed_dt, "week")), as.Date(NA))
   )
-# Arrivals per week
+
+# Weekly arrivals (all valid tickets opened)
 arrivals <- queue_dynamics %>%
   group_by(department, week = open_week) %>%
   summarise(tickets_opened = n(), .groups = "drop")
-# Services per week (ignoring NAs for open tickets)
+
+# Weekly services (completed closures only)
 services <- queue_dynamics %>%
   filter(!is.na(close_week)) %>%
   group_by(department, week = close_week) %>%
   summarise(tickets_closed = n(), .groups = "drop")
-# Merge and calculate Net Backlog Velocity
+
+# Merge and calculate Net Backlog Velocity (lambda - mu)
 backlog_velocity <- arrivals %>%
   full_join(services, by = c("department", "week")) %>%
-  # Replace NAs with 0 for weeks where no tickets were opened or closed
-  replace_na(list(tickets_opened = 0, tickets_closed = 0)) %>%
+  replace_na(list(tickets_opened = 0L, tickets_closed = 0L)) %>%
   mutate(
     net_queue_change = tickets_opened - tickets_closed,
-    # Create a flag for color coding: Red = Growing queue, Blue = Shrinking queue
-    status = if_else(net_queue_change > 0, "Queue Growing (Instability)", "Queue Recovering (Stability)")
+    status = if_else(
+      net_queue_change > 0,
+      "Queue Growing (Instability)",
+      "Queue Recovering (Stability)"
+    )
   ) %>%
-  # Filter out extreme edge dates if necessary to keep the plot clean
   filter(week >= min(arrivals$week, na.rm = TRUE) & week <= max(arrivals$week, na.rm = TRUE))
-# Visualize the System Stability
+
+# Visualize system stability
 ggplot(backlog_velocity, aes(x = week, y = net_queue_change, fill = status)) +
   geom_col(alpha = 0.85) +
   geom_hline(yintercept = 0, color = "black", linewidth = 1) +
   facet_wrap(~ department, scales = "free_y", ncol = 2) +
-  scale_fill_manual(values = c("Queue Growing (Instability)" = "#e41a1c", 
-                               "Queue Recovering (Stability)" = "#377eb8")) +
+  scale_x_date(date_breaks = "2 months", date_labels = "%b") +
+  scale_y_continuous(labels = scales::comma) +
+  scale_fill_manual(
+    values = c(
+      "Queue Growing (Instability)"  = "#e41a1c",
+      "Queue Recovering (Stability)" = "#377eb8"
+    )
+  ) +
   theme_minimal() +
   labs(
     title = "Departmental Queue Stability (Backlog Velocity)",
-    subtitle = "Tracking weekly thermodynamic balance: Tickets Opened vs. Tickets Closed.",
-    x = "Week",
+    subtitle = "Tracking weekly net balance across all 2024 requests: Tickets Opened minus Tickets Closed.",
+    x = "Week (2024)",
     y = "Net Change in Open Tickets",
     fill = "System Status"
   ) +
@@ -2000,16 +2024,20 @@ ggplot(backlog_velocity, aes(x = week, y = net_queue_change, fill = status)) +
     axis.text.x = element_text(angle = 45, hjust = 1)
   )
 ```
+  
+> **Methodological Note (Cohort Boundary Effect):** Because this 2024 extract contains only requests *opened* during 2024, closures of pre-2024 carry-over tickets are unobserved in $\mu$. Consequently, net weekly change ($\lambda - \mu$) represents a slight upper bound on true queue growth—most visible in high-volume departments with a small, steady fraction of multi-month or unclosed tickets. In a live property management system containing continuous multi-year logs, carry-over closures are observed directly without this left-truncation effect.
 
-The Backlog Velocity chart maps the behavioral pulse of the city's workforce without relying on subjective administrative text. It reveals distinct patterns across the departments:
+Even accounting for this boundary effect, comparing weekly arrivals against closures reveals sharply different stability profiles across the five departments (note that vertical scales vary by department):
 
-**PARK**: For the first six months of the year, the Parks and Recreation Department experiences a sustained period of backlog accumulation: $\lambda$ consistently exceeds $\mu$. A significant spike in closures occurs in July, aligning with the July 1st start of the municipal fiscal year (July first). This suggests a seasonal budget or resource allocation that facilitated the clearance of the accumulated queue.
+**`BTDT` (Transportation — +18,993 net; 45 of 53 weeks growing)**: Exhibits the largest backlog buildup, accounting for roughly 23% of its annual volume. After moderate spring activity, net arrivals surge sharply from June through August and again across October–December (peaking at `+1,102` in the week of September 1), directly mirroring the Sumner Tunnel and Orange Line disruption waves identified in Section 2.2. Several abrupt single-week drops—including `-577` in the week of August 25 despite heavy concurrent arrivals—point to episodic batch closures or administrative queue cleanups rather than steady daily clearance.
 
-**BTDT**: Transportation displays a larg correction of over 1,500 closed tickets in late summer. Because human workforce does not resolve 1,500 complex street-level issues in a single week, this event suggests an artifact of database batch-closure. It might represent a forced administrative reset to clear a runaway queue rather than natural operational velocity.
+**`INFO` (Mayor's Hotline — +6,155 net; 53 of 53 weeks growing)**: Never records a single net-recovery week all year, peaking at `+206` in mid-August. Consistent with Section 2.7, this persistent weekly deficit reflects an intake-to-closure tracking gap—cross-departmental requests logged through the central hotline frequently remain open after referral rather than being closed back in 311.
 
-**PWDx & INFO**: Public Works and the Mayor's Hotline oscillate between small delays and immediate recoveries, hugging the baseline. This suggests a reactive, well-managed workforce operating with zero slack. They seem to absorb immediate shocks (such as the January weather surge for PWDx).
+**`PARK` (Parks & Recreation — +1,829 net; 37 of 53 weeks growing)**: Shows the clearest seasonal shift and the smallest net accumulation overall. Backlog builds steadily throughout the first six months (peaking at `+291` in the week of June 30) before flipping abruptly to sustained net recovery in July—aligning with the July 1st start of the municipal fiscal year—and continuing through fall and early December (reaching `-513` in the week of December 8).
 
-**ISD**: Inspectional Services shows a steady accumulation of backlog through the spring months, aligning with the seasonal surge in construction and housing permits. Sustained recovery does not begin until mid-summer, indicating a persistent, multi-month lag between peak citizen demand and peak service delivery.
+**`ISD` (Inspectional Services — +3,796 net; 48 of 53 weeks growing)**: Accumulates backlog persistently across spring and summer (peaking at `+173` in late August, roughly 20% of annual volume), punctuated only by brief clearance weeks in early June (`-139`) and late December.
+
+**`PWDx` (Public Works — +7,405 net; 48 of 53 weeks growing)**: While raw weekly net changes remain positive across most weeks—spiking during winter and spring surges (January, late March, and `+508` in mid-December) before sharp year-end clearances (`-326` in late December)—scale context is essential. Across roughly 131,000 annual requests, this net buildup represents only **~5.7%** of total intake, reflecting high-throughput triage paired with a small baseline share of long-horizon or unclosed tickets.
 
 ## 2.9 Spatial Equity (Geospatial Autocorrelation)
 
@@ -2031,7 +2059,7 @@ Where:
 * $w_{ij}$ is the spatial weight matrix determining how tract $i$ and tract $j$ are connected (typically $1$ if they share a physical border, and $0$ if they do not).
 * $W$ is the sum of all spatial weights ($W = \sum_i \sum_j w_{ij}$).
 
-An index near $0$ indicates a random, spatially uniform distribution of service timelines. A positive index approaching $1$ indicates significant spatial clustering of SLA exceptions. Such clustering highlights areas where potential localized logistical variables—such as complex routing networks, distinct infrastructure density, or zoned resource allocation—that present practical opportunities for operational refinement.
+An index near $0$ indicates a random, spatially uniform distribution of service timelines. A positive index approaching $1$ indicates significant spatial clustering of SLA exceptions. Such clustering highlights areas where localized logistical variables—such as complex routing networks, distinct infrastructure density, or zoned resource allocation—present practical opportunities for operational refinement.
 
 ```{r}
 #| label: fig-spatial-equity-morans-i
@@ -2078,7 +2106,7 @@ weights <- nb2listw(neighbors, style = "W", zero.policy = TRUE)
 moran_result <- moran.test(tract_breaches$breach_rate, weights, zero.policy = TRUE)
 # Visualization
 ggplot(tract_breaches) +
-  geom_sf(aes(fill = breach_rate), color = "white", size = 0.1) +
+  geom_sf(aes(fill = breach_rate), color = "white", linewidth = 0.1) +
   scale_fill_viridis_c(option = "magma", labels = scales::percent_format()) +
   theme_void() +
   labs(
@@ -2104,7 +2132,6 @@ Building on the global spatial autocorrelation, we apply Local Indicators of Spa
 
 @fig-spatial-equity-lisa maps these localized relationships, moving beyond simple density to identify geographic zones where resource deployment or logistical routing may require targeted optimization.
 
-
 ```{r}
 #| label: fig-spatial-equity-lisa
 #| echo: false
@@ -2112,52 +2139,55 @@ Building on the global spatial autocorrelation, we apply Local Indicators of Spa
 #| message: false
 #| fig-width: 10
 #| fig-height: 8
-#| fig-cap: "LISA Cluster Map isolating statistically significant zones of systemic neglect (High-High) and exceptional service (Low-Low)."
+#| fig-cap: "LISA Cluster Map isolating statistically significant higher-delay clusters (High-High) and faster-service clusters (Low-Low) across Boston census tracts."
+
 # Calculate Local Moran's I
 local_m <- localmoran(tract_breaches$breach_rate, weights, zero.policy = TRUE)
+
 # Scale the variables to determine the quadrants (centered on the mean)
 c_breach <- tract_breaches$breach_rate - mean(tract_breaches$breach_rate, na.rm = TRUE)
-c_lag <- lag.listw(weights, c_breach, zero.policy = TRUE)
+c_lag    <- lag.listw(weights, c_breach, zero.policy = TRUE)
+
+lisa_levels <- c(
+  "Higher-Delay Cluster (High-High)",
+  "Faster-Service Cluster (Low-Low)",
+  "Local High Outlier (High-Low)",
+  "Local Low Outlier (Low-High)",
+  "Not Significant"
+)
+
 # Categorize the tracts into LISA clusters
 lisa_tracts <- tract_breaches %>%
   mutate(
-    # Extract the p-value from the local moran matrix (Column 5)
-    p_val = local_m[, 5], 
-    # Define the raw spatial quadrants
+    p_val = local_m[, 5],
     quadrant = case_when(
-      c_breach > 0 & c_lag > 0 ~ "High-High (Systemic Neglect)",
-      c_breach < 0 & c_lag < 0 ~ "Low-Low (Exceptional Service)",
-      c_breach > 0 & c_lag < 0 ~ "High-Low (Spatial Outlier)",
-      c_breach < 0 & c_lag > 0 ~ "Low-High (Spatial Outlier)",
+      c_breach > 0 & c_lag > 0 ~ "Higher-Delay Cluster (High-High)",
+      c_breach < 0 & c_lag < 0 ~ "Faster-Service Cluster (Low-Low)",
+      c_breach > 0 & c_lag < 0 ~ "Local High Outlier (High-Low)",
+      c_breach < 0 & c_lag > 0 ~ "Local Low Outlier (Low-High)",
       TRUE ~ "Not Significant"
     ),
-    # Mask the quadrants by statistical significance (p < 0.05)
-    lisa_cluster = if_else(p_val <= 0.05, quadrant, "Not Significant")
-  ) %>%
-  # Convert the cluster to a factor for ordered plotting
-  mutate(lisa_cluster = factor(lisa_cluster, levels = c(
-    "High-High (Systemic Neglect)", 
-    "Low-Low (Exceptional Service)", 
-    "High-Low (Spatial Outlier)", 
-    "Low-High (Spatial Outlier)", 
-    "Not Significant"
-  )))
-# Map the LISA Clusters
-# Define a stark, color-blind friendly palette to highlight the inequity
+    lisa_cluster = factor(
+      if_else(p_val <= 0.05, quadrant, "Not Significant"),
+      levels = lisa_levels
+    )
+  )
+
 lisa_colors <- c(
-  "High-High (Systemic Neglect)" = "#d73027",    # Red
-  "Low-Low (Exceptional Service)" = "#4575b4",   # Blue
-  "High-Low (Spatial Outlier)" = "#fdae61",      # Light Orange
-  "Low-High (Spatial Outlier)" = "#abd9e9",      # Light Blue
-  "Not Significant" = "#f0f0f0"                  # Light Grey
+  "Higher-Delay Cluster (High-High)" = "#d73027",
+  "Faster-Service Cluster (Low-Low)" = "#4575b4",
+  "Local High Outlier (High-Low)"    = "#fdae61",
+  "Local Low Outlier (Low-High)"     = "#abd9e9",
+  "Not Significant"                  = "#f0f0f0"
 )
+
 ggplot(lisa_tracts) +
-  geom_sf(aes(fill = lisa_cluster), color = "darkgrey", size = 0.1) +
+  geom_sf(aes(fill = lisa_cluster), color = "darkgrey", linewidth = 0.1) +
   scale_fill_manual(values = lisa_colors, drop = FALSE) +
   theme_void() +
   labs(
-    title = "Zones of Systemic Neglect vs. Exceptional Service",
-    subtitle = "Statistically significant spatial clusters of 311 SLA breaches (Local Moran's I, p < 0.05).",
+    title = "Localized Spatial Clusters of SLA Breach Rates",
+    subtitle = "Statistically significant clusters of 311 SLA breaches (Local Moran's I, p < 0.05).",
     fill = "LISA Classification"
   ) +
   theme(
@@ -2168,19 +2198,19 @@ ggplot(lisa_tracts) +
   )
 ```
 
-LISA identifies three distinct "High-High" clusters (highlighted in red), representing contiguous areas with above-average SLA exception rates. Notably, these zones are physically separated from the city's central core, suggesting geographical constraints:
+LISA identifies three distinct "High-High" clusters (highlighted in red), representing contiguous areas where census tracts and their neighbors both experience above-average SLA breach rates:
 
-**Western Cluster (Allston-Brighton)**: The largest contiguous zone, located on the far western edge of the city, requiring the longest travel times from central municipal hubs.
+**Southwest Cluster (Jamaica Plain–Roslindale)**: The largest contiguous zone, spanning 11 tracts in Jamaica Plain (`8,449` tickets) and 4 in Roslindale (`1,972` tickets), with edges extending into West Roxbury and along the Fenway corridor. Greater distance from central dispatch hubs and dense residential street grids may lengthen field response times across this corridor.
 
-**Northeast Cluster (East Boston)**: A significant zone on the northeast peninsula. Separation by Boston Harbor likely introduces unique transit bottlenecks for dispatching heavy equipment or central resources.
+**Northern Cluster (Charlestown)**: A concentrated 4-tract pocket (`4,798` tickets) situated across the Charles River, where bridge crossings and limited highway entry points can create dispatch bottlenecks.
 
-**Northern Cluster (Charlestown)**: A smaller concentrated pocket situated across the Charles River, where bridge access and limited entry points may constrain rapid deployment.
+**Harborfront Cluster (Downtown / Financial District–South Boston Waterfront)**: A smaller contiguous zone along the eastern waterfront (`1,128` tickets in Downtown/Financial District and `440` in the South Boston Waterfront), where dense commercial traffic, construction activity, and channel crossings can complicate street-level service routing.
 
-Conversely, "Low-Low" tracts (highlighted in blue)—indicating clusters of below-average exception rates—are situated centrally within and immediately adjacent to the downtown municipal core. This centralized efficiency likely benefits from a higher density of municipal depots and significantly shorter transit.
+Conversely, "Low-Low" clusters (highlighted in blue)—zones of consistently below-average breach rates—concentrate in **South End** (`6,243` tickets), adjacent **Roxbury** tracts (`1,746` tickets), and **Back Bay** (`1,713` tickets), alongside a single faster-service tract in **Allston–Brighton** (`1,059` tickets). Notably, several visually prominent areas on the raw heatmap—such as East Boston—fade to grey under LISA, confirming they do not form statistically significant spatial clusters at $p < 0.05$.
 
-Ultimately, these geographic patterns indicate that service timelines are deeply tied to Boston's physical topology. Rather than random variation, these localized pockets present actionable opportunities to adjust dispatch zoning, pre-position equipment, or revise deployment schedules to better align with the city's unique logistical realities.
+Ultimately, these geographic patterns indicate that service timelines reflect localized operational topology rather than broad administrative boundaries. Separating confirmed clusters from isolated outliers provides targeted geographic priorities for dispatch zoning, parts staging, or vendor coverage.
 
-# 3. References
+# 3 References
 
 ::: {#refs}
 :::
