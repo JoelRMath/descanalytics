@@ -74,6 +74,19 @@ sla_delta_data <- boston_clean %>%
   )
 
 ks_results <- readRDS(here("data", "ks_results.rds"))
+
+boston_311 <- read_csv(here("data", "tmpm461rr5o.csv"), show_col_types = FALSE)
+censor_dt  <- max(boston_311$open_dt, na.rm = TRUE)
+
+survival_base <- boston_311 %>%
+  filter(!is.na(open_dt), subject != "Animal Control") %>%
+  mutate(
+    is_closed     = (case_status == "Closed") & !is.na(closed_dt),
+    calc_end_dt   = if_else(is_closed, closed_dt, censor_dt),
+    duration_days = as.numeric(difftime(calc_end_dt, open_dt, units = "days")),
+    status_ind    = if_else(is_closed, 1L, 0L)
+  ) %>%
+  filter(duration_days >= 0)
 ```
 
 ## Getting More Out of Service Request Data
@@ -475,17 +488,15 @@ dept_labels_5 <- c(
   "INFO" = "Mayor's Hotline"
 )
 
-surv_df <- sla_delta_data %>%
+surv_df <- survival_base %>%
   filter(department %in% names(dept_labels_5)) %>%
   mutate(
-    dept_name = factor(dept_labels_5[department], levels = unname(dept_labels_5)),
-    status = 1L
+    dept_name = factor(dept_labels_5[department], levels = unname(dept_labels_5))
   )
 
-fit_dept <- survfit(Surv(resolution_days, status) ~ dept_name, data = surv_df)
+fit_dept <- survfit(Surv(duration_days, status_ind) ~ dept_name, data = surv_df)
 
-# Evaluate from Day 1 to Day 50 to spread out early separation and retain Day 50 tails
-time_grid <- seq(0, 50, by = 0.5)
+time_grid <- seq(0, 60, by = 0.5)
 s_fit <- summary(fit_dept, times = time_grid, extend = TRUE)
 
 plot_surv <- tibble(
@@ -500,8 +511,8 @@ plot_surv <- tibble(
 ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
   geom_step(linewidth = 1.15) +
   scale_x_continuous(
-    breaks = c(0, 10, 20, 30, 40, 50),
-    limits = c(0, 50),
+    breaks = seq(0, 60, by = 10),
+    limits = c(0, 60),
     expand = expansion(mult = c(0.01, 0.02))
   ) +
   scale_y_continuous(labels = percent_format(accuracy = 1), limits = c(0, 1)) +
@@ -516,8 +527,8 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
   ) +
   guides(color = guide_legend(nrow = 2)) +
   labs(
-    title = "Share of Requests Still Open Over Time (Days 0–50)",
-    subtitle = "Closed requests across the five highest-volume departments in 2024.",
+    title = "Share of Requests Still Open Over Time (Days 0–60)",
+    subtitle = "All 2024 requests across the five largest departments (open tickets right-censored at year-end).",
     x = "Days Since Request Opened",
     y = "Requests Still Unresolved"
   ) +
@@ -526,12 +537,12 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
 :::
 
 ::: {.callout-side}
-**The View:** Rather than relying on a single average turnaround time, we track the [proportion of requests still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis" tabindex="0"} from **Day 0 to Day 50** across the five largest departments.
+**The View:** Relying only on closed tickets hides aging backlogs. Tracking the [proportion still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis with right-censored open tickets" tabindex="0"} from **Day 0 to Day 60**—including requests still open at year-end—reveals three tiers.
 
-**Distinct Paces:** Starting at Day 0 separates fast 24-hour triage (**Public Works**) from slower workflows, while Day 50 highlights lingering multi-week tails (**Parks & Recreation**).
+**Three Tiers:** **Public Works** clears over 82% within 48 hours (`6%` open at Day 60). **Transportation**, **Inspectional Services**, and **Parks** converge near `23–25%`. **Mayor's Hotline** plateaus near `58%`, pointing to cross-department referrals left unclosed in 311.
 
 ::: {.pm-note}
-**For Property Management:** These curves can be built across any category—work type, building, or **site team**—helping spot where a team may be understaffed, stretched thin, or facing workflow bottlenecks.
+**For Property Management:** Including open work orders prevents rosy averages from hiding stalled jobs—and flags handoff gaps where referred or vendor-assigned tickets never get closed out.
 :::
 :::
 ::::
@@ -545,14 +556,12 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
 #| echo: false
 #| warning: false
 #| fig-width: 8.2
-#| fig-height: 5.3
+#| fig-height: 5.4
 #| dpi: 200
 
-cox_df <- sla_delta_data %>%
+cox_df <- survival_base %>%
   filter(department %in% c("BTDT", "ISD", "INFO", "PARK", "PWDx")) %>%
   mutate(
-    duration_days = resolution_days,
-    status_ind = 1L,
     source_clean = if_else(is.na(source), "Unknown", as.character(source))
   ) %>%
   filter(duration_days > 0, !str_detect(source_clean, "Maximo"))
@@ -565,7 +574,7 @@ ref_source_lbl <- if_else(
 )
 
 grp_dept   <- "Department (baseline: Transportation = 1.0×)"
-grp_source <- paste0("Reporting Method (baseline: ", ref_source_lbl, " = 1.0×)")
+grp_source <- paste0("Intake Channel (baseline: ", ref_source_lbl, " = 1.0×)")
 
 cox_model <- coxph(Surv(duration_days, status_ind) ~ department + source_clean, data = cox_df)
 
@@ -579,64 +588,78 @@ tidy_cox <- tidy(cox_model, exponentiate = TRUE, conf.int = TRUE) %>%
     raw_label = str_remove(term, "^(department|source_clean)"),
     clean_label = case_match(
       raw_label,
-      "PWDx"             ~ "Public Works",
-      "INFO"             ~ "Mayor's Hotline",
-      "ISD"              ~ "Inspectional Services",
-      "PARK"             ~ "Parks & Recreation",
-      "Self Service"     ~ "Web Self-Service",
-      "Constituent Call" ~ "Phone Call",
+      "PWDx"               ~ "Public Works",
+      "INFO"               ~ "Mayor's Hotline",
+      "ISD"                ~ "Inspectional Services",
+      "PARK"               ~ "Parks & Recreation",
+      "Self Service"       ~ "Web Self-Service",
+      "Constituent Call"   ~ "Phone Call",
+      "City Worker App"    ~ "City Worker App",
+      "Employee Generated" ~ "Employee Generated",
       .default = raw_label
     ),
-    direction = if_else(estimate >= 1, "Faster", "Slower"),
+    direction = factor(
+      case_when(
+        p.value >= 0.05 ~ "No Significant Difference",
+        estimate >= 1   ~ "Faster",
+        TRUE            ~ "Slower"
+      ),
+      levels = c("Faster", "Slower", "No Significant Difference")
+    ),
     clean_label = fct_reorder(clean_label, estimate)
   )
 
 ggplot(tidy_cox, aes(x = estimate, y = clean_label, color = direction)) +
   geom_vline(xintercept = 1, linetype = "dashed", color = "#041e49", linewidth = 0.85) +
   geom_errorbar(aes(xmin = conf.low, xmax = conf.high), width = 0.24, linewidth = 1.0) +
-  geom_point(size = 3.6) +
+  geom_point(size = 3.5) +
   geom_text(
     data = filter(tidy_cox, estimate >= 1),
     aes(x = conf.high, label = sprintf("%.2f×", estimate)),
-    hjust = -0.22, size = 3.6, fontface = "bold", show.legend = FALSE
+    hjust = -0.22, size = 3.5, fontface = "bold", show.legend = FALSE
   ) +
   geom_text(
     data = filter(tidy_cox, estimate < 1),
     aes(x = conf.low, label = sprintf("%.2f×", estimate)),
-    hjust = 1.22, size = 3.6, fontface = "bold", show.legend = FALSE
+    hjust = 1.22, size = 3.5, fontface = "bold", show.legend = FALSE
   ) +
   facet_wrap(~ group, ncol = 1, scales = "free_y") +
   scale_x_log10(
-    breaks = c(0.6, 0.75, 1, 1.5, 2),
+    breaks = c(0.4, 0.6, 1, 1.5, 2.25),
     labels = function(x) paste0(x, "×"),
-    expand = expansion(mult = c(0.14, 0.14))
+    expand = expansion(mult = c(0.16, 0.16))
   ) +
-  scale_color_manual(values = c("Faster" = "#2780e3", "Slower" = "#d73027")) +
+  scale_color_manual(
+    values = c(
+      "Faster"                    = "#2780e3",
+      "Slower"                    = "#d73027",
+      "No Significant Difference" = "#64748b"
+    )
+  ) +
   labs(
     title = "Relative Resolution Speed Across Multiple Factors",
-    subtitle = "Right of 1.0× associates with faster closure; left of 1.0× with slower closure (95% CI).",
+    subtitle = "Adjusted for open requests; right of 1.0× closes faster, left closes slower (95% CI).",
     x = "← Slower Than Baseline      |      Faster Than Baseline →",
     y = NULL
   ) +
   theme_slide(base_size = 13) +
   theme(
-    legend.position = "none",
     strip.text = element_text(face = "bold", size = 11.5, color = "#041e49", hjust = 0),
     panel.grid.major.x = element_line(color = "#e5e7eb", linewidth = 0.4),
     panel.grid.major.y = element_blank(),
-    axis.text.y = element_text(face = "bold", size = 11),
-    panel.spacing = unit(1.0, "lines")
+    axis.text.y = element_text(face = "bold", size = 10.5),
+    panel.spacing = unit(0.9, "lines")
   )
 ```
 :::
 
 ::: {.callout-side}
-**Extending the Analysis:** Building on the previous slide, [statistical modeling]{.method-tip data-tip="Cox proportional-hazards model" tabindex="0"} evaluates multiple factors at once—both **department** and **reporting method**—against each group's `1.0×` baseline.
+**Extending the Analysis:** [Multivariate modeling]{.method-tip data-tip="Cox proportional-hazards model with right-censoring" tabindex="0"} evaluates **department** and **intake channel** together against each group's `1.0×` baseline.
 
-**Key Associations:** **Public Works** closes nearly twice as fast as baseline (`~1.95×`), while **Parks & Recreation** (`~0.67×`) and non-app channels (**Phone Call**, **Web Self-Service**, `~0.8×`) associate with slower turnaround.
+**Key Associations:** **Public Works** closes more than twice as fast (`2.26×`), while **Mayor's Hotline** trails sharply (`0.39×`, driven by unclosed referrals). Across channels, **City Worker App** logs close `23%` faster (`1.23×`), whereas **Phone Calls** run `~10%` slower (`0.90×`).
 
 ::: {.pm-note}
-**For Property Management:** Evaluating several work-order factors together—such as site team, repair type, and intake channel—helps identify which operational attributes speed up or slow down resolution.
+**For Property Management:** Evaluating site team, repair type, and intake channel together separates true crew speed from administrative friction in how requests enter the system.
 :::
 :::
 ::::
@@ -655,18 +678,29 @@ ggplot(tidy_cox, aes(x = estimate, y = clean_label, color = direction)) +
 
 dept_labels_q <- c(
   "PWDx" = "Public Works",
-  "INFO" = "Mayor's Hotline",
   "PARK" = "Parks & Recreation",
   "ISD"  = "Inspectional Services",
-  "BTDT" = "Transportation"
+  "BTDT" = "Transportation",
+  "INFO" = "Mayor's Hotline"
 )
 
-queue_dynamics <- sla_delta_data %>%
+queue_dynamics <- survival_base %>%
   filter(department %in% names(dept_labels_q)) %>%
   mutate(
-    dept_name  = factor(dept_labels_q[department], levels = unname(dept_labels_q)),
+    dept_name  = dept_labels_q[department],
     open_week  = as.Date(floor_date(open_dt, "week")),
-    close_week = as.Date(floor_date(closed_dt, "week"))
+    close_week = if_else(is_closed, as.Date(floor_date(closed_dt, "week")), as.Date(NA))
+  )
+
+dept_clearance <- queue_dynamics %>%
+  group_by(dept_name) %>%
+  summarise(annual_cleared = mean(is_closed), .groups = "drop") %>%
+  arrange(desc(annual_cleared)) %>%
+  mutate(
+    dept_label = factor(
+      sprintf("%s (%.1f%% cleared)", dept_name, 100 * annual_cleared),
+      levels = sprintf("%s (%.1f%% cleared)", dept_name, 100 * annual_cleared)
+    )
   )
 
 arrivals <- queue_dynamics %>%
@@ -678,39 +712,50 @@ services <- queue_dynamics %>%
   group_by(dept_name, week = close_week) %>%
   summarise(tickets_closed = n(), .groups = "drop")
 
+first_full_wk <- min(arrivals$week, na.rm = TRUE) + 7
+last_full_wk  <- max(arrivals$week, na.rm = TRUE) - 7
+
 backlog_velocity <- arrivals %>%
   full_join(services, by = c("dept_name", "week")) %>%
-  replace_na(list(tickets_opened = 0, tickets_closed = 0)) %>%
+  replace_na(list(tickets_opened = 0L, tickets_closed = 0L)) %>%
+  filter(week >= first_full_wk, week <= last_full_wk) %>%
+  left_join(dept_clearance, by = "dept_name") %>%
   mutate(
-    net_queue_change = tickets_opened - tickets_closed,
+    log2_ratio = if_else(
+      tickets_opened > 0 & tickets_closed > 0,
+      log2(tickets_closed / tickets_opened),
+      NA_real_
+    ),
     status = factor(
-      if_else(net_queue_change > 0, "Backlog Growing (Opened > Closed)", "Backlog Shrinking (Closed ≥ Opened)"),
-      levels = c("Backlog Growing (Opened > Closed)", "Backlog Shrinking (Closed ≥ Opened)")
+      if_else(log2_ratio >= 0, "Net Clearance (≥ 100%)", "Backlog Growing (< 100%)"),
+      levels = c("Backlog Growing (< 100%)", "Net Clearance (≥ 100%)")
     )
-  ) %>%
-  filter(week >= min(arrivals$week, na.rm = TRUE) & week <= max(arrivals$week, na.rm = TRUE))
+  )
 
-ggplot(backlog_velocity, aes(x = week, y = net_queue_change, fill = status)) +
+ratio_breaks <- log2(c(0.25, 0.5, 1, 2, 4))
+ratio_labels <- c("25%", "50%", "100%", "200%", "400%")
+
+ggplot(backlog_velocity, aes(x = week, y = log2_ratio, fill = status)) +
   geom_col(width = 6, alpha = 0.88) +
-  geom_hline(yintercept = 0, color = "#041e49", linewidth = 0.65) +
-  facet_wrap(~ dept_name, scales = "free_y", ncol = 2) +
+  geom_hline(yintercept = 0, color = "#041e49", linewidth = 0.7) +
+  facet_wrap(~ dept_label, ncol = 2) +
   scale_x_date(date_breaks = "3 months", date_labels = "%b") +
-  scale_y_continuous(labels = comma) +
+  scale_y_continuous(breaks = ratio_breaks, labels = ratio_labels) +
   scale_fill_manual(
     values = c(
-      "Backlog Growing (Opened > Closed)"   = "#d73027",
-      "Backlog Shrinking (Closed ≥ Opened)" = "#2780e3"
+      "Backlog Growing (< 100%)" = "#d73027",
+      "Net Clearance (≥ 100%)"   = "#2780e3"
     )
   ) +
   labs(
-    title = "Weekly Net Change in Open Requests by Department",
-    subtitle = "Requests opened minus requests closed each week in 2024 (scales vary by department).",
+    title = "Weekly Clearance Ratio by Department (Shared Log Scale)",
+    subtitle = "Tickets closed ÷ tickets opened across 51 complete weeks in 2024 (100% = equilibrium).",
     x = "Week (2024)",
-    y = "Net Weekly Change"
+    y = "Weekly Clearance Ratio (Log Scale)"
   ) +
   theme_slide(base_size = 12.5) +
   theme(
-    strip.text = element_text(face = "bold", size = 11, color = "#041e49"),
+    strip.text = element_text(face = "bold", size = 10.5, color = "#041e49"),
     panel.spacing = unit(0.65, "lines"),
     axis.text.x = element_text(size = 9.5)
   )
@@ -718,12 +763,12 @@ ggplot(backlog_velocity, aes(x = week, y = net_queue_change, fill = status)) +
 :::
 
 ::: {.callout-side}
-**The View:** Moving from individual ticket speed to overall [weekly workload balance]{.method-tip data-tip="Queueing theory: arrival rate (λ) vs. service rate (μ)" tabindex="0"}, each bar tracks requests opened minus closed that week.
+**The View:** Putting all departments on a shared [weekly clearance scale]{.method-tip data-tip="Queueing theory: log2 weekly clearance ratio (μ / λ)" tabindex="0"} compares closures against all weekly arrivals—including open tickets—around the **100%** balance line.
 
-**Public Works** and **Mayor's Hotline** stay near balance. **Parks** and **Inspectional Services** accumulate backlog through spring before mid-year clearances (around the July 1 fiscal reset). **Transportation's** ~1,500 single-week drop points to an administrative batch closure.
+**Public Works** hugs `100%` all year (`94.5%` cleared). **Parks** runs below `100%` through June before flipping to net clearance after the July 1 fiscal reset. **Transportation** dips sharply in June and October, while **Mayor's Hotline** stays below `100%` every week.
 
 ::: {.pm-note}
-**For Property Management:** Even fast routine repairs cannot prevent a backlog if weekly arrivals exceed completions. Tracking weekly *opened minus closed* flags workload drift—and bulk administrative resets—early.
+**For Property Management:** Tracking weekly *closed ÷ opened* on one common scale lets portfolio managers compare large and small sites fairly—catching sustained backlog drift or unclosed handoffs early.
 :::
 :::
 ::::
@@ -867,7 +912,7 @@ ggplot(lisa_tracts) +
 ::: {.callout-side}
 **Step 2 — Filtering Out Noise:** While the previous map shows *every* raw rate, [local cluster filtering]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} greys out routine variation so only confirmed pockets stand out.
 
-**Confirmed Pockets:** Several eye-catching tracts fade to grey, leaving clear higher-delay clusters (**Jamaica Plain–Roslindale**, **Charlestown**, **South Boston**) and faster-service pockets near **downtown**.
+**Confirmed Pockets:** Visually striking areas like East Boston fade to grey, leaving three higher-delay clusters (**Jamaica Plain–Roslindale**, **Charlestown**, and the **Downtown–Seaport waterfront**) and faster-service pockets across **South End**, **Back Bay**, and adjacent **Roxbury**.
 
 ::: {.pm-note}
 **For Property Management:** Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
@@ -1145,7 +1190,7 @@ knitr::raw_html(slide15_html)
 ::: {.pm-table-wrap}
 | Operational Question | What to Track in Work Orders | Concrete Management Action |
 | :--- | :--- | :--- |
-| Are major projects or surges stalling routine repairs? | Open-ticket **age** by team and weekly **opened minus closed** counts | Spot when capital projects, weather events, or turnover rushes create backlog drift—and flag bulk administrative resets early. |
+| Are major projects or surges stalling routine repairs? | Open-ticket **age** by team and weekly **clearance ratio** (closed ÷ opened) | Spot when capital projects, weather events, or turnover rushes create backlog drift—and flag unclosed handoffs or bulk resets early. |
 | Why are turnaround times slipping? | Full delay timelines across **site team**, **repair category**, **routing**, and **intake channel** | Pinpoint understaffed crews, vendor handoff delays, or workflow bottlenecks rather than blaming a building as a whole. |
 | Where do seasonal spikes overwhelm generalist crews? | Seasonal volume gaps by **property** and **work category** (HVAC, snow, turnovers) | Target seasonal contractors or cross-site support where peaks outstrip local crew capacity. |
 | Is a slow property isolated or part of a regional issue? | Portfolio overdue maps filtered into **confirmed hotspots** vs. **isolated outliers** | Distinguish a single-site problem from regional vendors, roving specialists, or local supply gaps—guiding parts staging and recruiting. |
