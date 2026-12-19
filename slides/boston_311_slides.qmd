@@ -2,16 +2,14 @@
 title: "Extracting Insights from a Service Request Database"
 subtitle: "What 283,000 Boston 311 Tickets Show for Property Management"
 author: "Joël R. Pradines, Ph.D."
+date: today
 format:
   revealjs:
     theme: [default, custom.scss]
-    width: 1280
-    height: 720
-    controls: true
     slide-number: true
+    transition: slide
     embed-resources: true
-    transition: fade
-    footer: "Operations Research Prototypes · Service Request Analytics"
+    link-external-newwindow: true
 ---
 
 ```{r}
@@ -91,20 +89,22 @@ survival_base <- boston_311 %>%
 
 ## Getting More Out of Service Request Data
 
-::: {.findings-list}
-- **Adding to Standard Metrics:** Averages and on-time rates give a useful daily pulse—deeper analysis adds visibility into backlog waves, workflow friction, and crew capacity.
-- **The Example Dataset (Boston 311, 2024):** We examine **242,033 closed** and **40,802 open** city requests as a public parallel to resident work orders spread across buildings, crews, and neighborhoods.
-- **How to Read This Deck:** Each finding shows a statistical pattern in the city data and pairs it with potential practical applications for property management.
+::: incremental
+
+- **Adding to Standard Metrics** <br> [Averages and on-time rates give a useful daily pulse—deeper analysis adds visibility into backlog waves, workflow friction, and crew capacity.]{.bullet-desc}
+- **The Example Dataset (Boston 311, 2024)** <br> [We examine **242,033 closed** and **40,802 open** city requests as a public parallel to resident work orders spread across buildings, crews, and neighborhoods.]{.bullet-desc}
+- **How to Read This Deck** <br> [Each finding shows a statistical pattern in the city data and pairs it with potential practical applications for property management.]{.bullet-desc}
+
 :::
 
-::: {.callout-box}
-**Statistical expertise matters in this exercise:** Maintenance logs contain skewed timelines, seasonal swings, and clerical quirks—extracting reliable operational signals requires skill at problem solving in statistical analysis.
+::: {.ideas-bar .fragment}
+[**Statistical expertise matters in this exercise:**]{.accent-blue} Maintenance logs contain skewed timelines, seasonal swings, and clerical quirks—extracting reliable operational signals requires skill and experience at problem solving in statistical analysis.
 :::
 
 ## Examining Open Requests in 2024
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-backlog-waves
 #| echo: false
@@ -155,23 +155,24 @@ ggplot() +
     panel.spacing = unit(0.9, "lines")
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **First Look:** Examining the age of the **40,802** requests still open at year-end suggests two distinct waves—around **60 days** and **170 days** old.
+- **Checking the Pattern:** Both waves persist whether open requests are grouped by day or by week, indicating they are not simply an effect of how dates are bucketed.
 :::
 
-::: {.callout-side}
-**First Look:** Examining the age of the **40,802** requests still open at year-end suggests two distinct waves—around **60 days** and **170 days** old.
-
-**Checking the Pattern:** Both waves persist whether open requests are grouped by day or by week, indicating they are not simply an effect of how dates are bucketed.
-
-::: {.pm-note}
-**Statistical Confirmation:** [Formal testing]{.method-tip data-tip="Hartigan's dip test" tabindex="0"} confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
-:::
+::: {.pm-note .fragment}
+[**Statistical Confirmation:**]{.accent-blue} [Formal testing]{.method-tip data-tip="Hartigan's dip test" tabindex="0"} confirms that both surges are real—pointing us to the next step: identifying *which teams* absorbed them.
 :::
 ::::
+:::::
 
 ## Tracing the Two Waves to Major Disruptions
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-backlog-cause
 #| echo: false
@@ -244,21 +245,23 @@ ggplot(plot_open, aes(x = open_month, y = tickets, fill = dept_group)) +
   ) +
   theme_slide()
 ```
-:::
-
-::: {.callout-side}
-**The Root Cause:** Neither wave is citywide. Both isolate to **Transportation**, matching two 2024 transit disruptions—Sumner Tunnel prep (**June**) and the Orange Line shutdown (**October**)—that pulled crews off routine requests.
-
-::: {.pm-note}
-**For Property Management:** Tracking open-ticket *age* by team—not just total open counts—can flag when a capital project, weather event, or turnover rush quietly stalls routine resident repairs.
-:::
-:::
 ::::
 
-## Examining Closed Request Times Against Target Timelines
+:::: {.callout-side}
+::: incremental
+- **The Root Cause:** Neither wave is citywide. Both isolate to **Transportation**, matching two 2024 transit disruptions—Sumner Tunnel prep (**June**) and the Orange Line shutdown (**October**)—that pulled crews off routine requests.
+:::
 
-:::: {.split-fig}
-::: {.split-chart}
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Tracking open-ticket *age* by team—not just total open counts—can flag when a capital project, weather event, or turnover rush quietly stalls routine resident repairs.
+:::
+::::
+:::::
+
+## Closed Request Times Against Target Timelines
+
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-sla-delta
 #| echo: false
@@ -291,23 +294,24 @@ ggplot(sla_delta_data, aes(x = sla_delta_days, fill = compliance_status)) +
   ) +
   theme_slide()
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **What Is an SLA?** A *Service Level Agreement* is the target window for finishing a request. Comparing actual closure dates to that target shows how many days early (blue) or late (red) each job finishes.
+- **Lopsided Timelines:** Most closed requests wrap up right before their deadline, while a smaller share stretches well past it.
 :::
 
-::: {.callout-side}
-**What Is an SLA?** A *Service Level Agreement* is the target window for finishing a request. Comparing actual closure dates to that target shows how many days early (blue) or late (red) each job finishes.
-
-**Lopsided Timelines:** Most closed requests wrap up right before their deadline, while a smaller share stretches well past it.
-
-::: {.pm-note}
-**Next — Drivers of SLA Non-Compliance:** Because deviations from the target window can be very large, we use [specialized statistics]{.method-tip data-tip="Volume-weighted Kolmogorov-Smirnov distances" tabindex="0"}—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
-:::
+::: {.pm-note .fragment}
+[**Next — Drivers of SLA Non-Compliance:**]{.accent-blue} Because deviations from the target window can be very large, we use [specialized statistics]{.method-tip data-tip="Volume-weighted Kolmogorov-Smirnov distances" tabindex="0"}—rather than simple averages—to compare non-compliance across municipal teams, work types, and locations.
 :::
 ::::
+:::::
 
 ## What Shapes On-Time Performance?
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-ks-ranking
 #| echo: false
@@ -371,23 +375,24 @@ ggplot(plot_ks, aes(x = Weighted_KS_Score, y = clean_factor, color = macro_group
     axis.text.y = element_text(face = "bold", size = 11)
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **Finding:** Comparing every tracked attribute reveals a clear divide—*what the work is and which team handles it* (red) outweighs broad map labels like ZIP codes or wards (blue).
+- **One Nuance:** Large map boundaries can still average away street-level travel friction, which we examine with finer spatial mapping later.
 :::
 
-::: {.callout-side}
-**Finding:** Comparing every tracked attribute reveals a clear divide—*what the work is and which team handles it* (red) outweighs broad map labels like ZIP codes or wards (blue).
-
-**One Nuance:** Large map boundaries can still average away street-level travel friction, which we examine with finer spatial mapping later.
-
-::: {.pm-note}
-**For Property Management:** When turnaround times slip, reviewing not only buildings or districts, but also specific repair categories, crew routing, and vendor handoffs helps pinpoint where delays originate.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} When turnaround times slip, reviewing not only buildings or districts, but also specific repair categories, crew routing, and vendor handoffs helps pinpoint where delays originate.
 :::
 ::::
+:::::
 
 ## Examining Seasonal Demand Across Departments
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-seasonal-dept
 #| echo: false
@@ -455,23 +460,24 @@ ggplot(dept_summary, aes(x = created_month, y = volume, group = metric, color = 
     axis.text.x = element_text(size = 10)
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **The View:** Comparing monthly volume (blue) and overdue closures (red) across six major departments reveals **two distinct dynamics**.
+- **Public Works**, **Inspectional Services**, and **Parks** (top) keep overdue counts flat during surges, reflecting elastic capacity (such as seasonal staffing). **Transportation**, **Mayor's Hotline**, and **Property Mgmt** (bottom) see overdue work rise alongside demand under a more static workforce.
 :::
 
-::: {.callout-side}
-**The View:** Comparing monthly volume (blue) and overdue closures (red) across six major departments reveals **two distinct dynamics**.
-
-**Public Works**, **Inspectional Services**, and **Parks** (top) keep overdue counts flat during surges, reflecting elastic capacity (such as seasonal staffing). **Transportation**, **Mayor's Hotline**, and **Property Mgmt** (bottom) see overdue work rise alongside demand under a more static workforce.
-
-::: {.pm-note}
-**For Property Management:** Because site crews are typically generalists, tracking this gap by **property** or **work category** (HVAC, snow, turnovers) highlights where seasonal vendors or cross-site support help most.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Because site crews are typically generalists, tracking this gap by **property** or **work category** (HVAC, snow, turnovers) highlights where seasonal vendors or cross-site support help most.
 :::
 ::::
+:::::
 
 ## Examining Resolution Timelines Across Departments
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-resolution-curves
 #| echo: false
@@ -534,23 +540,24 @@ ggplot(plot_surv, aes(x = days, y = pct_open, color = dept_name)) +
   ) +
   theme_slide(base_size = 13)
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **The View:** Relying only on closed tickets hides aging backlogs. Tracking the [proportion still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis with right-censored open tickets" tabindex="0"} from **Day 0 to Day 60**—including requests still open at year-end—reveals three tiers.
+- **Three Tiers:** **Public Works** clears over 82% within 48 hours (`6%` open at Day 60). **Transportation**, **Inspectional Services**, and **Parks** converge near `23–25%`. **Mayor's Hotline** plateaus near `58%`, pointing to cross-department referrals left unclosed in 311.
 :::
 
-::: {.callout-side}
-**The View:** Relying only on closed tickets hides aging backlogs. Tracking the [proportion still unresolved]{.method-tip data-tip="Kaplan-Meier survival analysis with right-censored open tickets" tabindex="0"} from **Day 0 to Day 60**—including requests still open at year-end—reveals three tiers.
-
-**Three Tiers:** **Public Works** clears over 82% within 48 hours (`6%` open at Day 60). **Transportation**, **Inspectional Services**, and **Parks** converge near `23–25%`. **Mayor's Hotline** plateaus near `58%`, pointing to cross-department referrals left unclosed in 311.
-
-::: {.pm-note}
-**For Property Management:** Including open work orders prevents rosy averages from hiding stalled jobs—and flags handoff gaps where referred or vendor-assigned tickets never get closed out.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Including open work orders prevents rosy averages from hiding stalled jobs—and flags handoff gaps where referred or vendor-assigned tickets never get closed out.
 :::
 ::::
+:::::
 
 ## Examining Multiple Factors Behind Resolution Speed
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-cox-drivers
 #| echo: false
@@ -651,23 +658,24 @@ ggplot(tidy_cox, aes(x = estimate, y = clean_label, color = direction)) +
     panel.spacing = unit(0.9, "lines")
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **Extending the Analysis:** [Multivariate modeling]{.method-tip data-tip="Cox proportional-hazards model with right-censoring" tabindex="0"} evaluates **department** and **intake channel** together against each group's `1.0×` baseline.
+- **Key Associations:** **Public Works** closes more than twice as fast (`2.26×`), while **Mayor's Hotline** trails sharply (`0.39×`, driven by unclosed referrals). Across channels, **City Worker App** logs close `23%` faster (`1.23×`), whereas **Phone Calls** run `~10%` slower (`0.90×`).
 :::
 
-::: {.callout-side}
-**Extending the Analysis:** [Multivariate modeling]{.method-tip data-tip="Cox proportional-hazards model with right-censoring" tabindex="0"} evaluates **department** and **intake channel** together against each group's `1.0×` baseline.
-
-**Key Associations:** **Public Works** closes more than twice as fast (`2.26×`), while **Mayor's Hotline** trails sharply (`0.39×`, driven by unclosed referrals). Across channels, **City Worker App** logs close `23%` faster (`1.23×`), whereas **Phone Calls** run `~10%` slower (`0.90×`).
-
-::: {.pm-note}
-**For Property Management:** Evaluating site team, repair type, and intake channel together separates true crew speed from administrative friction in how requests enter the system.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Evaluating site team, repair type, and intake channel together separates true crew speed from administrative friction in how requests enter the system.
 :::
 ::::
+:::::
 
 ## Examining Weekly Workload Balance
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-queue-balance
 #| echo: false
@@ -760,23 +768,24 @@ ggplot(backlog_velocity, aes(x = week, y = log2_ratio, fill = status)) +
     axis.text.x = element_text(size = 9.5)
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **The View:** Putting all departments on a shared [weekly clearance scale]{.method-tip data-tip="Queueing theory: log2 weekly clearance ratio (μ / λ)" tabindex="0"} compares closures against all weekly arrivals—including open tickets—around the **100%** balance line.
+- **Public Works** hugs `100%` all year (`94.5%` cleared). **Parks** runs below `100%` through June before flipping to net clearance after the July 1 fiscal reset. **Transportation** dips sharply in June and October, while **Mayor's Hotline** stays below `100%` every week.
 :::
 
-::: {.callout-side}
-**The View:** Putting all departments on a shared [weekly clearance scale]{.method-tip data-tip="Queueing theory: log2 weekly clearance ratio (μ / λ)" tabindex="0"} compares closures against all weekly arrivals—including open tickets—around the **100%** balance line.
-
-**Public Works** hugs `100%` all year (`94.5%` cleared). **Parks** runs below `100%` through June before flipping to net clearance after the July 1 fiscal reset. **Transportation** dips sharply in June and October, while **Mayor's Hotline** stays below `100%` every week.
-
-::: {.pm-note}
-**For Property Management:** Tracking weekly *closed ÷ opened* on one common scale lets portfolio managers compare large and small sites fairly—catching sustained backlog drift or unclosed handoffs early.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Tracking weekly *closed ÷ opened* on one common scale lets portfolio managers compare large and small sites fairly—catching sustained backlog drift or unclosed handoffs early.
 :::
 ::::
+:::::
 
 ## Examining Geographic Patterns in Overdue Rates
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-spatial-moran
 #| echo: false
@@ -829,23 +838,24 @@ ggplot(tract_breaches) +
     legend.text = element_text(size = 10)
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **The View:** Every tract is shaded by its raw overdue rate, but heatmaps are easy to over-interpret by eye.
+- **Step 1 — Is the Pattern Real?** [Spatial testing]{.method-tip data-tip="Global Moran's I = 0.25 (p < 0.001)" tabindex="0"} confirms that neighboring tracts genuinely share similar rates rather than varying at random—justifying a closer look at *where*.
 :::
 
-::: {.callout-side}
-**The View:** Every tract is shaded by its raw overdue rate, but heatmaps are easy to over-interpret by eye.
-
-**Step 1 — Is the Pattern Real?** [Spatial testing]{.method-tip data-tip="Global Moran's I = 0.25 (p < 0.001)" tabindex="0"} confirms that neighboring tracts genuinely share similar rates rather than varying at random—justifying a closer look at *where*.
-
-::: {.pm-note}
-**For Property Management:** Mapping turnaround rates across a multi-site portfolio reveals whether delays are isolated to a single property or stem from shared regional vendors, roving specialist coverage, or local supply bottlenecks.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Mapping turnaround rates across a multi-site portfolio reveals whether delays are isolated to a single property or stem from shared regional vendors, roving specialist coverage, or local supply bottlenecks.
 :::
 ::::
+:::::
 
 ## Pinpointing Geographic Clusters of Delays
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-spatial-lisa
 #| echo: false
@@ -907,23 +917,24 @@ ggplot(lisa_tracts) +
     legend.text = element_text(size = 10)
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **Step 2 — Filtering Out Noise:** While the previous map shows *every* raw rate, [local cluster filtering]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} greys out routine variation so only confirmed pockets stand out.
+- **Confirmed Pockets:** Visually striking areas like East Boston fade to grey, leaving three higher-delay clusters (**Jamaica Plain–Roslindale**, **Charlestown**, and the **Downtown–Seaport waterfront**) and faster-service pockets across **South End**, **Back Bay**, and adjacent **Roxbury**.
 :::
 
-::: {.callout-side}
-**Step 2 — Filtering Out Noise:** While the previous map shows *every* raw rate, [local cluster filtering]{.method-tip data-tip="Local Indicators of Spatial Association (LISA / Local Moran's I)" tabindex="0"} greys out routine variation so only confirmed pockets stand out.
-
-**Confirmed Pockets:** Visually striking areas like East Boston fade to grey, leaving three higher-delay clusters (**Jamaica Plain–Roslindale**, **Charlestown**, and the **Downtown–Seaport waterfront**) and faster-service pockets across **South End**, **Back Bay**, and adjacent **Roxbury**.
-
-::: {.pm-note}
-**For Property Management:** Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Separating regional hotspots from isolated outliers guides where to strengthen local vendor coverage, stage common parts, or target regional recruiting.
 :::
 ::::
+:::::
 
 ## Extracting Signal from Free-Text Notes
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-emi-ranking
 #| echo: false
@@ -984,23 +995,24 @@ ggplot(emi_summary, aes(x = mean_emi, y = factor_label, fill = group_type)) +
     panel.grid.major.y = element_blank()
   )
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **The View:** Technician closure notes are filled with everyday boilerplate (*"completed"*, *"resident"*). Using [statistical filtering]{.method-tip data-tip="Expected Mutual Information (EMI)" tabindex="0"}, we remove generic words and measure how much distinct vocabulary maps to each attribute of requests.
+- **Echoing Slide 6:** Functional fields (**queue**, **type**, **reason**, **department**) carry dense technical language, while **neighborhood** and **reporting method** add very little distinct vocabulary.
 :::
 
-::: {.callout-side}
-**The View:** Technician closure notes are filled with everyday boilerplate (*"completed"*, *"resident"*). Using [statistical filtering]{.method-tip data-tip="Expected Mutual Information (EMI)" tabindex="0"}, we remove generic words and measure how much distinct vocabulary maps to each attribute of requests.
-
-**Echoing Slide 6:** Functional fields (**queue**, **type**, **reason**, **department**) carry dense technical language, while **neighborhood** and **reporting method** add very little distinct vocabulary.
-
-::: {.pm-note}
-**For Property Management:** Extracted vocabulary specific to repair categories or assets can reveal root causes and potential items to focus on.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Extracted vocabulary specific to repair categories or assets can reveal root causes and potential items to focus on.
 :::
 ::::
+:::::
 
 ## Spotting Seasonal Work in Technician Notes
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-seasonal-dip-badges
 #| echo: false
@@ -1109,24 +1121,24 @@ datatable(
 )
 ```
 :::
-:::
-
-::: {.callout-side}
-**The View:** Applying [word-association scoring]{.method-tip data-tip="Expected & Normalized Pointwise Mutual Information (EMI / NPMI)" tabindex="0"} to **Public Works** notes by season isolates concrete seasonal work—try searching *snow*, *weed*, or *resurface*.
-
-**Signal Check:** [Multimodality testing]{.method-tip data-tip="Hartigan's dip test on seasonal NPMI scores" tabindex="0"} confirms distinct word clusters in **Winter**, **Spring**, and **Summer**, while **Fall** (*p* = 0.33) blends equipment terms (*sweepers*) with general feedback (*frustrating*, *prompt*).
-
-::: {.pm-note}
-**For Property Management:** Partitioning maintenance notes by **season**, **property**, or **crew** can reveal recurring repair themes across work orders.
-:::
-:::
 ::::
 
+:::: {.callout-side}
+::: incremental
+- **The View:** Applying [word-association scoring]{.method-tip data-tip="Expected & Normalized Pointwise Mutual Information (EMI / NPMI)" tabindex="0"} to **Public Works** notes by season isolates concrete seasonal work—try searching *snow*, *weed*, or *resurface*.
+- **Signal Check:** [Multimodality testing]{.method-tip data-tip="Hartigan's dip test on seasonal NPMI scores" tabindex="0"} confirms distinct word clusters in **Winter**, **Spring**, and **Summer**, while **Fall** (*p* = 0.33) blends equipment terms (*sweepers*) with general feedback (*frustrating*, *prompt*).
+:::
+
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Partitioning maintenance notes by **season**, **property**, or **crew** can reveal recurring repair themes across work orders.
+:::
+::::
+:::::
 
 ## Pairing Statistical Extraction with Local AI
 
-:::: {.split-fig}
-::: {.split-chart}
+::::: {.split-fig}
+:::: {.split-chart .fragment}
 ```{r}
 #| label: slide-ai-comparison
 #| echo: false
@@ -1172,18 +1184,19 @@ slide15_html <- paste0(
 
 knitr::raw_html(slide15_html)
 ```
+::::
+
+:::: {.callout-side}
+::: incremental
+- **Why Not Just Use AI?** Feeding thousands of raw work orders directly into an LLM hits context limits, lets boilerplate dominate, and cannot guarantee repeatable results—while random sampling misses specialized technical work.
+- **Guardrails Matter:** When statistical filtering confirms concrete terms (**Winter**), a [local AI model]{.method-tip data-tip="Offline Llama 3 via Ollama (no external API)" tabindex="0"} writes clean, stable summaries. When the signal is mixed (**Fall**), the AI blends service comments into an invented narrative—showing why the statistical check comes first.
 :::
 
-::: {.callout-side}
-**Why Not Just Use AI?** Feeding thousands of raw work orders directly into an LLM hits context limits, lets boilerplate dominate, and cannot guarantee repeatable results—while random sampling misses specialized technical work.
-
-**Guardrails Matter:** When statistical filtering confirms concrete terms (**Winter**), a [local AI model]{.method-tip data-tip="Offline Llama 3 via Ollama (no external API)" tabindex="0"} writes clean, stable summaries. When the signal is mixed (**Fall**), the AI blends service comments into an invented narrative—showing why the statistical check comes first.
-
-::: {.pm-note}
-**For Property Management:** Pairing statistical extraction with on-device AI keeps resident data private and can help managers obtain a short summary of the notes associated with a category of requests.
-:::
+::: {.pm-note .fragment}
+[**For Property Management:**]{.accent-blue} Pairing statistical extraction with on-device AI keeps resident data private and can help managers obtain a short summary of the notes associated with a category of requests.
 :::
 ::::
+:::::
 
 ## Summary of Potential Applications for Property Management
 
@@ -1197,8 +1210,8 @@ knitr::raw_html(slide15_html)
 | What recurring issues hide inside technician notes? | Distinct vocabulary by **asset**, **repair category**, **season**, **property**, or **crew** | Reveal root causes and repeat themes directly; optionally add **on-device AI** for short, private category summaries. |
 :::
 
-::: {.closing-banner}
-**Statistics First, AI Optional:** Every operational check above runs on routine work-order logs using transparent, repeatable statistics; private, on-device AI enters only in the final row as a lightweight shortcut for summarizing extracted notes.
+::: {.closing-banner .fragment}
+[**Statistics First, AI Optional:**]{.accent-blue} Every operational check above runs on routine work-order logs using transparent, repeatable statistics; private, on-device AI enters only in the final row as a lightweight shortcut for summarizing extracted notes.
 
-**Statistical Expertise Matters:** Every operational dataset is unique—shaped by its own workflows, edge cases, and data quirks. Statistical judgment is required to separate genuine signals from routine noise and extract significant, actionable content. 
+[**Statistical Expertise Matters:**]{.accent-blue} Every operational dataset is unique—shaped by its own workflows, edge cases, and data quirks. Statistical judgment is required to separate genuine signals from routine noise and extract significant, actionable content.
 :::
