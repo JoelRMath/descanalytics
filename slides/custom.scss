@@ -455,3 +455,24 @@ $link-color: #0073e6 !default;
 .reveal .slides > section.level2:not(#title-slide):not([data-background-image]) > :last-child {
   margin-bottom: auto !important;
 }
+
+// --- Footer: Author & Dynamic Date ---
+.reveal .deck-footer {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--r-main-font);
+  font-size: 0.55em; // ~13.5px at 30px root
+  color: #64748B;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+}
+
+// Hide on title slide (and optionally on full-bleed photo slides like Deck 0 Slide 2)
+.reveal:has(#title-slide.present) .deck-footer,
+.reveal:has(section.present[data-background-image]) .deck-footer {
+  display: none;
+}
